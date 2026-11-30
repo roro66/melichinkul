@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Maintenance extends Model
@@ -101,6 +102,30 @@ class Maintenance extends Model
     public function checklistCompletions(): HasMany
     {
         return $this->hasMany(MaintenanceChecklistCompletion::class);
+    }
+
+    public function workLogs(): HasMany
+    {
+        return $this->hasMany(MaintenanceWorkLog::class)->orderBy('id');
+    }
+
+    public function latestWorkLog(): HasOne
+    {
+        return $this->hasOne(MaintenanceWorkLog::class)->latestOfMany();
+    }
+
+    public function waitingLabel(): ?string
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('maintenance_work_logs')) {
+            return null;
+        }
+
+        $log = $this->latestWorkLog;
+        if ($log === null || ! $log->isWaiting()) {
+            return null;
+        }
+
+        return $log->situationLabel();
     }
 
     /**

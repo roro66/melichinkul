@@ -44,7 +44,12 @@
                             <span class="block text-xs text-gray-500">{{ $m->vehicle->brand ?? '' }} {{ $m->vehicle->model ?? '' }}</span>
                         </td>
                         <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ __('mantenimiento.types.' . $m->type, [], 'es') }}</td>
-                        <td class="px-4 py-3 text-sm">{{ __('mantenimiento.statuses.' . $m->status, [], 'es') }}</td>
+                        <td class="px-4 py-3 text-sm">
+                            {{ __('mantenimiento.statuses.' . $m->status, [], 'es') }}
+                            @if($m->waitingLabel())
+                            <span class="block mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">{{ $m->waitingLabel() }}</span>
+                            @endif
+                        </td>
                         <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">{{ $m->scheduled_date?->format('d/m/Y') ?? '—' }}</td>
                         <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ $m->responsibleTechnician?->name ?? $m->responsibleTechnician?->full_name ?? '—' }}</td>
                         <td class="px-4 py-3 text-right text-sm space-x-2">

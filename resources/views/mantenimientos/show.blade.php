@@ -7,6 +7,12 @@
     @php
         $hasPurchaseItemsTable = \Illuminate\Support\Facades\Schema::hasTable('maintenance_purchase_items');
         $with = ['vehicle', 'responsibleTechnician', 'assignedDriver', 'approvedBy', 'createdBy', 'maintenanceSpareParts.sparePart', 'checklistCompletions.completedBy'];
+        $hasWorkLogs = \Illuminate\Support\Facades\Schema::hasTable('maintenance_work_logs');
+        if ($hasWorkLogs) {
+            $with[] = 'workLogs.user';
+            $with[] = 'workLogs.sparePart';
+            $with[] = 'latestWorkLog';
+        }
         if ($hasPurchaseItemsTable) {
             $with[] = 'purchaseItems.sparePart';
         }
@@ -27,6 +33,11 @@
             <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
                 {{ $maintenance->vehicle->license_plate }} - {{ __('mantenimiento.types.' . $maintenance->type, [], 'es') }}
             </p>
+            @if($maintenance->waitingLabel())
+            <p class="mt-2">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300">{{ $maintenance->waitingLabel() }}</span>
+            </p>
+            @endif
         </div>
         <div class="flex flex-wrap gap-3">
             @can('maintenances.approve')
@@ -122,6 +133,14 @@
             </div>
         @endif
     </div>
+
+    @if($hasWorkLogs)
+    <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
+        <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-1">Registro del trabajo</h2>
+        <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">Lo anota el mecánico. Cada línea queda con fecha y hora, y no se edita ni se borra.</p>
+        @include('mantenimientos.partials.work-log', ['logs' => $maintenance->workLogs])
+    </div>
+    @endif
 
     <!-- Costos -->
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">

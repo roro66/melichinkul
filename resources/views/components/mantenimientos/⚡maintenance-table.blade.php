@@ -59,7 +59,12 @@ new class extends Component
 
     public function render()
     {
-        $query = Maintenance::with(["vehicle", "responsibleTechnician", "assignedDriver"])
+        $with = ["vehicle", "responsibleTechnician", "assignedDriver"];
+        if (\Illuminate\Support\Facades\Schema::hasTable("maintenance_work_logs")) {
+            $with[] = "latestWorkLog";
+        }
+
+        $query = Maintenance::with($with)
             ->where(function ($query) {
                 $query->whereHas("vehicle", function ($vehicleQuery) {
                     $vehicleQuery->where("license_plate", "like", "%" . $this->search . "%")

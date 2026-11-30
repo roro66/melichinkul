@@ -64,8 +64,8 @@
                                 <div class="text-sm font-medium text-gray-900 dark:text-white">{{ $dayNum }}</div>
                                 <div class="mt-1 space-y-1">
                                     @foreach($events as $m)
-                                    <a href="{{ route('mantenimientos.show', $m->id) }}" class="block text-xs rounded px-2 py-1 truncate {{ $m->status === 'in_progress' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300' : 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300' }}" title="{{ $m->vehicle->license_plate ?? '' }} - {{ $m->work_description }}">
-                                        {{ $m->vehicle->license_plate ?? 'N/A' }}: {{ Str::limit($m->work_description, 20) }}
+                                    <a href="{{ route('mantenimientos.show', $m->id) }}" class="block text-xs rounded px-2 py-1 truncate {{ $m->waitingLabel() || $m->status === 'in_progress' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300' : 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300' }}" title="{{ $m->vehicle->license_plate ?? '' }} - {{ $m->waitingLabel() ?: $m->work_description }}">
+                                        {{ $m->vehicle->license_plate ?? 'N/A' }}: {{ Str::limit($m->waitingLabel() ?: $m->work_description, 20) }}
                                     </a>
                                     @endforeach
                                 </div>

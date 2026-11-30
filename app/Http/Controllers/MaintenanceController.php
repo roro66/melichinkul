@@ -6,12 +6,14 @@ use App\Models\Maintenance;
 use App\Models\MaintenanceChecklistCompletion;
 use App\Models\MaintenanceChecklistItem;
 use App\Models\MaintenanceSparePart;
+use App\Models\MaintenanceWorkLog;
 use App\Models\SparePart;
 use App\Exports\MaintenancesExport;
 use App\Services\AuditService;
 use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class MaintenanceController extends Controller
@@ -27,7 +29,12 @@ class MaintenanceController extends Controller
         $start = \Carbon\Carbon::createFromDate($year, $month, 1)->startOfMonth();
         $end = $start->copy()->endOfMonth();
 
-        $maintenances = Maintenance::with('vehicle')
+        $calendarWith = ['vehicle'];
+        if (Schema::hasTable('maintenance_work_logs')) {
+            $calendarWith[] = 'latestWorkLog';
+        }
+
+        $maintenances = Maintenance::with($calendarWith)
             ->whereIn('status', ['scheduled', 'in_progress'])
             ->whereBetween('scheduled_date', [$start, $end])
             ->orderBy('scheduled_date')
@@ -48,7 +55,12 @@ class MaintenanceController extends Controller
     public function index()
     {
         if (request()->ajax()) {
-            $maintenances = Maintenance::with(['vehicle', 'responsibleTechnician', 'assignedDriver'])
+            $indexWith = ['vehicle', 'responsibleTechnician', 'assignedDriver'];
+            if (Schema::hasTable('maintenance_work_logs')) {
+                $indexWith[] = 'latestWorkLog';
+            }
+
+            $maintenances = Maintenance::with($indexWith)
                 ->select('maintenances.*');
 
             // Aplicar búsqueda global
@@ -117,7 +129,13 @@ class MaintenanceController extends Controller
                     ];
                     $color = $statusColors[$maintenance->status] ?? $statusColors['scheduled'];
                     $statusText = __('mantenimiento.statuses.' . $maintenance->status, [], 'es');
-                    return "<span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {$color}'>{$statusText}</span>";
+                    $html = "<div class='flex flex-col items-start gap-1'><span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {$color}'>{$statusText}</span>";
+                    $wait = $maintenance->waitingLabel();
+                    if ($wait) {
+                        $html .= "<span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300'>{$wait}</span>";
+                    }
+
+                    return $html.'</div>';
                 })
                 ->addColumn('formatted_cost', function ($maintenance) {
                     return '$' . number_format($maintenance->total_cost, 0, ',', '.');
@@ -186,7 +204,12 @@ class MaintenanceController extends Controller
             abort(403);
         }
 
-        $query = Maintenance::with(['vehicle', 'responsibleTechnician'])
+        $pendingWith = ['vehicle', 'responsibleTechnician'];
+        if (Schema::hasTable('maintenance_work_logs')) {
+            $pendingWith[] = 'latestWorkLog';
+        }
+
+        $query = Maintenance::with($pendingWith)
             ->whereNotIn('status', ['completed', 'cancelled']);
 
         $isTechnicianOnly = $request->user()->hasRole('technician')
@@ -210,7 +233,14 @@ class MaintenanceController extends Controller
     {
         $this->assertTechnicianCanRecordWork($request, $maintenance);
 
-        $maintenance->load(['maintenanceSpareParts.sparePart', 'vehicle']);
+        $maintenance->load([
+            'maintenanceSpareParts.sparePart',
+            'vehicle',
+            'createdBy',
+            'responsibleTechnician',
+            'workLogs.user',
+            'workLogs.sparePart',
+        ]);
         $spareParts = SparePart::where('active', true)->orderBy('code')->get();
 
         return view('mantenimientos.registrar-trabajo', compact('maintenance', 'spareParts'));
@@ -278,6 +308,48 @@ class MaintenanceController extends Controller
         return redirect()
             ->route('mantenimientos.show', $maintenance->id)
             ->with('success', 'Datos del trabajo guardados correctamente.');
+    }
+
+    public function storeWorkLog(Request $request, Maintenance $maintenance)
+    {
+        $this->assertTechnicianCanRecordWork($request, $maintenance);
+
+        $validated = $request->validate([
+            'situation' => ['required', 'in:'.implode(',', array_keys(MaintenanceWorkLog::SITUATIONS))],
+            'body' => ['required', 'string', 'max:5000'],
+            'spare_part_id' => ['nullable', 'exists:spare_parts,id'],
+            'part_note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $log = MaintenanceWorkLog::create([
+            'maintenance_id' => $maintenance->id,
+            'user_id' => $request->user()->id,
+            'situation' => $validated['situation'],
+            'body' => trim($validated['body']),
+            'spare_part_id' => ($validated['spare_part_id'] ?? null) ?: null,
+            'part_note' => trim((string) ($validated['part_note'] ?? '')) ?: null,
+            'created_at' => now(),
+        ]);
+
+        $this->audit->log(
+            'append_maintenance_work_log',
+            'Maintenance',
+            $maintenance->id,
+            'Línea de trabajo agregada en mantenimiento #'.$maintenance->id,
+            null,
+            [
+                'work_log_id' => $log->id,
+                'situation' => $log->situation,
+                'body' => $log->body,
+                'spare_part_id' => $log->spare_part_id,
+                'part_note' => $log->part_note,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ]
+        );
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', 'Línea agregada al registro. No se puede editar ni borrar.');
     }
 
     public function addSparePartTechnician(Request $request, Maintenance $maintenance)

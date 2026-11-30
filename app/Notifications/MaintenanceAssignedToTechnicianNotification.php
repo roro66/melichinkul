@@ -43,7 +43,7 @@ class MaintenanceAssignedToTechnicianNotification extends Notification implement
             ->line('Vehículo: '.$context)
             ->line('Tipo: '.$tipo.' · Fecha programada: '.$fecha)
             ->line('Descripción: '.($this->maintenance->work_description ?: '—'))
-            ->action('Ver mantenimiento', route('mantenimientos.show', $this->maintenance->id));
+            ->action('Registrar el trabajo', route('mantenimientos.registrar-trabajo', $this->maintenance));
     }
 
     public function toArray(object $notifiable): array
@@ -58,7 +58,7 @@ class MaintenanceAssignedToTechnicianNotification extends Notification implement
             'vehicle_context' => $context,
             'scheduled_date' => $this->maintenance->scheduled_date?->toDateString(),
             'message' => 'Te asignaron un mantenimiento: '.$context.' ('.$fecha.')',
-            'url' => route('mantenimientos.show', $this->maintenance->id),
+            'url' => route('mantenimientos.registrar-trabajo', $this->maintenance),
         ];
     }
 }
