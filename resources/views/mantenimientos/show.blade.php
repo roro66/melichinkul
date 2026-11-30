@@ -13,6 +13,10 @@
             $with[] = 'workLogs.sparePart';
             $with[] = 'latestWorkLog';
         }
+        $hasSupportTechnicians = \Illuminate\Support\Facades\Schema::hasTable('maintenance_support_technicians');
+        if ($hasSupportTechnicians) {
+            $with[] = 'supportTechnicians';
+        }
         if ($hasPurchaseItemsTable) {
             $with[] = 'purchaseItems.sparePart';
         }
@@ -57,7 +61,7 @@
             </a>
             @endcan
             @can('maintenances.record_work')
-            @if((int) auth()->id() === (int) $maintenance->responsible_technician_id && !in_array($maintenance->status, ['completed', 'cancelled'], true))
+            @if($maintenance->allowsTechnician(auth()->user()) && !in_array($maintenance->status, ['completed', 'cancelled'], true))
             <a href="{{ route('mantenimientos.registrar-trabajo', $maintenance) }}"
                 class="inline-flex items-center px-4 py-2 border border-amber-500 dark:border-amber-600 text-sm font-medium rounded-md text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors duration-150">
                 <i class="fas fa-wrench mr-2"></i> Trabajos realizados
@@ -137,7 +141,7 @@
     @if($hasWorkLogs)
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
         <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-1">Registro del trabajo</h2>
-        <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">Lo anota el mecánico. Cada línea queda con fecha y hora, y no se edita ni se borra.</p>
+        <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">Cada línea muestra quién la escribió, con fecha y hora. No se edita ni se borra.</p>
         @include('mantenimientos.partials.work-log', ['logs' => $maintenance->workLogs])
     </div>
     @endif
@@ -325,6 +329,39 @@
                 <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Técnico Responsable:</span>
                 <p class="text-sm text-gray-900 dark:text-white">{{ $maintenance->responsibleTechnician->name ?? 'Sin asignar' }}</p>
             </div>
+            @if($hasSupportTechnicians)
+            <div class="md:col-span-2">
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">También pueden anotar:</span>
+                @if($maintenance->supportTechnicians->isEmpty())
+                    <p class="text-sm text-gray-900 dark:text-white">Nadie más.</p>
+                @else
+                    <ul class="mt-1 text-sm text-gray-900 dark:text-white">
+                        @foreach($maintenance->supportTechnicians as $support)
+                        <li>{{ $support->displayName() }}</li>
+                        @endforeach
+                    </ul>
+                @endif
+                @can('maintenances.edit')
+                @if(!in_array($maintenance->status, ['completed', 'cancelled'], true))
+                <form action="{{ route('mantenimientos.mecanicos-apoyo', $maintenance) }}" method="POST" class="mt-3 space-y-2">
+                    @csrf
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        @foreach(\App\Models\User::role('technician')->where('active', true)->orderBy('name')->get() as $technician)
+                            @if((int) $technician->id === (int) $maintenance->responsible_technician_id)
+                                @continue
+                            @endif
+                            <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
+                                <input type="checkbox" name="support_technician_ids[]" value="{{ $technician->id }}" class="rounded border-gray-300 dark:border-gray-600 text-indigo-600" @checked($maintenance->supportTechnicians->contains('id', $technician->id))>
+                                <span>{{ $technician->name }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <button type="submit" class="inline-flex items-center px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg">Guardar mecánicos</button>
+                </form>
+                @endif
+                @endcan
+            </div>
+            @endif
             <div>
                 <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Conductor Asignado:</span>
                 <p class="text-sm text-gray-900 dark:text-white">{{ $maintenance->assignedDriver->full_name ?? 'Sin asignar' }}</p>

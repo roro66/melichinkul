@@ -10,7 +10,7 @@
             Mantenimiento #{{ $maintenance->id }} · {{ $maintenance->vehicle->license_plate ?? '' }} — {{ $maintenance->vehicle->brand ?? '' }} {{ $maintenance->vehicle->model ?? '' }}
         </p>
         <p class="mt-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
-            Puedes editar trabajos realizados, repuestos, costos, horas, observaciones y subir documentos o fotos. El resto del mantenimiento lo gestionan administración o supervisión.
+            Estás anotando como <strong>{{ auth()->user()->displayName() }}</strong>. Cada línea queda a ese nombre. Si este computador lo usa otro mecánico, tiene que entrar con su usuario.
         </p>
     </div>
 
@@ -50,6 +50,12 @@
                     <dt class="text-gray-500 dark:text-gray-400">Técnico asignado</dt>
                     <dd class="text-gray-900 dark:text-white">{{ $maintenance->responsibleTechnician?->displayName() ?: 'Sin asignar' }}</dd>
                 </div>
+                @if($maintenance->relationLoaded('supportTechnicians') && $maintenance->supportTechnicians->isNotEmpty())
+                <div class="sm:col-span-2">
+                    <dt class="text-gray-500 dark:text-gray-400">También pueden anotar</dt>
+                    <dd class="text-gray-900 dark:text-white">{{ $maintenance->supportTechnicians->map->displayName()->join(', ') }}</dd>
+                </div>
+                @endif
             </dl>
             @if($maintenance->entry_reason)
             <div>

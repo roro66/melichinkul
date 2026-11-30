@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Maintenance;
 use App\Models\MaintenanceWorkLog;
 use App\Models\SparePart;
+use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -20,6 +21,7 @@ class MaintenanceWorkLogTest extends TestCase
             $table->string('type')->default('corrective');
             $table->string('status', 32)->default('scheduled');
             $table->text('work_description')->nullable();
+            $table->unsignedBigInteger('responsible_technician_id')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
@@ -30,6 +32,25 @@ class MaintenanceWorkLogTest extends TestCase
             $table->string('description');
             $table->boolean('active')->default(true);
             $table->timestamps();
+        });
+
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('full_name')->nullable();
+            $table->string('email')->unique();
+            $table->string('password');
+            $table->boolean('active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::create('maintenance_support_technicians', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('maintenance_id');
+            $table->unsignedBigInteger('user_id');
+            $table->unsignedBigInteger('added_by')->nullable();
+            $table->timestamp('created_at')->nullable();
+            $table->unique(['maintenance_id', 'user_id']);
         });
 
         Schema::create('maintenance_work_logs', function (Blueprint $table) {
@@ -94,6 +115,46 @@ class MaintenanceWorkLogTest extends TestCase
         $this->assertSame('BOM-1 — Bomba de agua', $fromCatalog->fresh()->partLabel());
         $this->assertSame('Eje de la bomba', $written->fresh()->partLabel());
         $this->assertSame('Pieza enviada a reparar', $maintenance->fresh()->waitingLabel());
+    }
+
+    public function test_otro_mecanico_puede_anotar_y_queda_identificado(): void
+    {
+        $responsable = $this->user('Francisco');
+        $apoyo = $this->user('Mecánico de apoyo');
+        $ajeno = $this->user('Ajeno');
+        $maintenance = Maintenance::create([
+            'type' => 'corrective',
+            'status' => 'in_progress',
+            'responsible_technician_id' => $responsable->id,
+        ]);
+
+        $changes = $maintenance->syncSupportTechnicians([$responsable->id, $apoyo->id], $responsable->id);
+
+        $this->assertSame([$apoyo->id], $changes['added']);
+        $this->assertTrue($maintenance->allowsTechnician($responsable));
+        $this->assertTrue($maintenance->allowsTechnician($apoyo));
+        $this->assertFalse($maintenance->allowsTechnician($ajeno));
+
+        $line = MaintenanceWorkLog::create([
+            'maintenance_id' => $maintenance->id,
+            'user_id' => $apoyo->id,
+            'situation' => 'en_trabajo',
+            'body' => 'Seguí el trabajo de Francisco.',
+            'created_at' => now(),
+        ]);
+
+        $this->assertSame('Mecánico de apoyo', $line->fresh()->authorName());
+    }
+
+    private function user(string $name): User
+    {
+        return User::create([
+            'name' => $name,
+            'full_name' => $name,
+            'email' => strtolower(str_replace(' ', '.', $name)).'@test.local',
+            'password' => 'secreta',
+            'active' => true,
+        ]);
     }
 
     private function line(Maintenance $maintenance, string $situation, string $body, $at): MaintenanceWorkLog

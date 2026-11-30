@@ -10,7 +10,7 @@
             <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
                 Mantenimientos no terminados (excluye completados y cancelados).
                 @if(auth()->user()->hasRole('technician') && !auth()->user()->hasAnyRole(['administrator', 'supervisor', 'administrativo']))
-                    Solo los asignados a ti.
+                    Solo los que te asignaron como responsable o como apoyo.
                 @else
                     Vista de todo el equipo.
                 @endif
@@ -55,7 +55,7 @@
                         <td class="px-4 py-3 text-right text-sm space-x-2">
                             <a href="{{ route('mantenimientos.show', $m->id) }}" class="text-indigo-600 dark:text-indigo-400 hover:underline">Ver</a>
                             @can('maintenances.record_work')
-                            @if((int)$m->responsible_technician_id === (int)auth()->id() && !in_array($m->status, ['completed', 'cancelled'], true))
+                            @if($m->allowsTechnician(auth()->user()) && !in_array($m->status, ['completed', 'cancelled'], true))
                             <a href="{{ route('mantenimientos.registrar-trabajo', $m) }}" class="text-amber-600 dark:text-amber-400 hover:underline">Trabajo</a>
                             @endif
                             @endcan

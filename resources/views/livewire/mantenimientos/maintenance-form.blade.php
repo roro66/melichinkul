@@ -395,6 +395,30 @@
             </div>
         </div>
 
+        @if($hasSupportTechnicians)
+        <div>
+            <p class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Otros mecánicos que también pueden anotar</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Siguen viendo la tarea junto con el responsable. Cada línea queda a nombre de quien esté conectado.</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                @foreach($technicians as $technician)
+                    @if((string) $technician->id === (string) $responsible_technician_id)
+                        @continue
+                    @endif
+                    <label class="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
+                        <input type="checkbox" value="{{ $technician->id }}" wire:model="support_technician_ids" class="rounded border-gray-300 dark:border-gray-600 text-indigo-600">
+                        <span>{{ $technician->name }} ({{ $technician->email }})</span>
+                    </label>
+                @endforeach
+            </div>
+            @error('support_technician_ids')
+                <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+            @enderror
+            @error('support_technician_ids.*')
+                <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+            @enderror
+        </div>
+        @endif
+
         <!-- Observaciones -->
         <div>
             <label for="observaciones" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

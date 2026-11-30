@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Notifications\MaintenanceSupportTechnicianNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -65,6 +67,90 @@ class Maintenance extends Model
     public function responsibleTechnician(): BelongsTo
     {
         return $this->belongsTo(User::class, 'responsible_technician_id');
+    }
+
+    public function supportTechnicians(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'maintenance_support_technicians')
+            ->withPivot('added_by', 'created_at');
+    }
+
+    public function allowsTechnician(User $user): bool
+    {
+        if ((int) $this->responsible_technician_id === (int) $user->id) {
+            return true;
+        }
+
+        if (! Schema::hasTable('maintenance_support_technicians')) {
+            return false;
+        }
+
+        if ($this->relationLoaded('supportTechnicians')) {
+            return $this->supportTechnicians->contains(
+                fn (User $tech) => (int) $tech->id === (int) $user->id
+            );
+        }
+
+        return $this->supportTechnicians()->whereKey($user->id)->exists();
+    }
+
+    /**
+     * @param  array<int|string>  $userIds
+     * @return array{added: list<int>, removed: list<int>}
+     */
+    public function syncSupportTechnicians(array $userIds, ?int $addedBy = null): array
+    {
+        if (! Schema::hasTable('maintenance_support_technicians')) {
+            return ['added' => [], 'removed' => []];
+        }
+
+        $ids = collect($userIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0 && $id !== (int) $this->responsible_technician_id)
+            ->unique()
+            ->values();
+
+        $existing = $this->supportTechnicians()->pluck('users.id')->map(fn ($id) => (int) $id);
+        $added = $ids->diff($existing)->values();
+        $removed = $existing->diff($ids)->values();
+
+        if ($removed->isNotEmpty()) {
+            $this->supportTechnicians()->detach($removed->all());
+        }
+
+        if ($added->isNotEmpty()) {
+            $attach = [];
+            foreach ($added as $id) {
+                $attach[$id] = [
+                    'added_by' => $addedBy,
+                    'created_at' => now(),
+                ];
+            }
+            $this->supportTechnicians()->attach($attach);
+        }
+
+        $this->unsetRelation('supportTechnicians');
+
+        return [
+            'added' => $added->all(),
+            'removed' => $removed->all(),
+        ];
+    }
+
+    /** @param  list<int>  $userIds */
+    public function notifyNewSupportTechnicians(array $userIds): void
+    {
+        if ($userIds === [] || in_array($this->status, ['completed', 'cancelled'], true)) {
+            return;
+        }
+
+        $this->loadMissing('vehicle', 'responsibleTechnician');
+
+        User::query()
+            ->whereIn('id', $userIds)
+            ->where('active', true)
+            ->get()
+            ->each(fn (User $user) => $user->notify(new MaintenanceSupportTechnicianNotification($this)));
     }
 
     public function assignedDriver(): BelongsTo

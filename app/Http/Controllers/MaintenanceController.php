@@ -8,11 +8,13 @@ use App\Models\MaintenanceChecklistItem;
 use App\Models\MaintenanceSparePart;
 use App\Models\MaintenanceWorkLog;
 use App\Models\SparePart;
+use App\Models\User;
 use App\Exports\MaintenancesExport;
 use App\Services\AuditService;
 use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -58,6 +60,9 @@ class MaintenanceController extends Controller
             $indexWith = ['vehicle', 'responsibleTechnician', 'assignedDriver'];
             if (Schema::hasTable('maintenance_work_logs')) {
                 $indexWith[] = 'latestWorkLog';
+            }
+            if (Schema::hasTable('maintenance_support_technicians')) {
+                $indexWith[] = 'supportTechnicians';
             }
 
             $maintenances = Maintenance::with($indexWith)
@@ -151,7 +156,7 @@ class MaintenanceController extends Controller
                         $html .= "<a href='" . route('mantenimientos.edit', $maintenance->id) . "' class='text-blue-600 dark:text-blue-400 hover:text-blue-900' title='Editar'><i class='fas fa-edit'></i></a>";
                     }
                     if ($user->can('maintenances.record_work')
-                        && (int) $maintenance->responsible_technician_id === (int) $user->id
+                        && $maintenance->allowsTechnician($user)
                         && ! in_array($maintenance->status, ['completed', 'cancelled'], true)) {
                         $html .= "<a href='" . route('mantenimientos.registrar-trabajo', $maintenance) . "' class='text-amber-600 dark:text-amber-400 hover:text-amber-800 text-xs font-medium whitespace-nowrap' title='Trabajos realizados'><i class='fas fa-wrench mr-1'></i>Trabajo</a>";
                     }
@@ -208,6 +213,9 @@ class MaintenanceController extends Controller
         if (Schema::hasTable('maintenance_work_logs')) {
             $pendingWith[] = 'latestWorkLog';
         }
+        if (Schema::hasTable('maintenance_support_technicians')) {
+            $pendingWith[] = 'supportTechnicians';
+        }
 
         $query = Maintenance::with($pendingWith)
             ->whereNotIn('status', ['completed', 'cancelled']);
@@ -216,7 +224,13 @@ class MaintenanceController extends Controller
             && ! $request->user()->hasAnyRole(['administrator', 'supervisor', 'administrativo']);
 
         if ($isTechnicianOnly) {
-            $query->where('responsible_technician_id', $request->user()->id);
+            $userId = $request->user()->id;
+            $query->where(function ($assigned) use ($userId) {
+                $assigned->where('responsible_technician_id', $userId);
+                if (Schema::hasTable('maintenance_support_technicians')) {
+                    $assigned->orWhereHas('supportTechnicians', fn ($support) => $support->whereKey($userId));
+                }
+            });
         }
 
         $maintenances = $query
@@ -233,14 +247,18 @@ class MaintenanceController extends Controller
     {
         $this->assertTechnicianCanRecordWork($request, $maintenance);
 
-        $maintenance->load([
+        $workWith = [
             'maintenanceSpareParts.sparePart',
             'vehicle',
             'createdBy',
             'responsibleTechnician',
             'workLogs.user',
             'workLogs.sparePart',
-        ]);
+        ];
+        if (Schema::hasTable('maintenance_support_technicians')) {
+            $workWith[] = 'supportTechnicians';
+        }
+        $maintenance->load($workWith);
         $spareParts = SparePart::where('active', true)->orderBy('code')->get();
 
         return view('mantenimientos.registrar-trabajo', compact('maintenance', 'spareParts'));
@@ -430,9 +448,44 @@ class MaintenanceController extends Controller
         if (in_array($maintenance->status, ['completed', 'cancelled'], true)) {
             abort(403, 'Este mantenimiento ya está cerrado.');
         }
-        if ((int) $maintenance->responsible_technician_id !== (int) $request->user()->id) {
-            abort(403, 'Solo el técnico asignado puede registrar los trabajos realizados.');
+        if (! $maintenance->allowsTechnician($request->user())) {
+            abort(403, 'Solo un mecánico asignado a esta tarea puede registrar los trabajos realizados.');
         }
+    }
+
+    public function updateSupportTechnicians(Request $request, Maintenance $maintenance)
+    {
+        if (! $request->user()->can('maintenances.edit')) {
+            abort(403);
+        }
+
+        $technicianIds = User::role('technician')->where('active', true)->pluck('id')->all();
+        $validated = $request->validate([
+            'support_technician_ids' => ['array'],
+            'support_technician_ids.*' => ['integer', Rule::in($technicianIds !== [] ? $technicianIds : [-1])],
+        ]);
+
+        $changes = $maintenance->syncSupportTechnicians(
+            $validated['support_technician_ids'] ?? [],
+            $request->user()->id
+        );
+
+        if ($changes['added'] !== [] || $changes['removed'] !== []) {
+            $this->audit->log(
+                'sync_maintenance_support_technicians',
+                'Maintenance',
+                $maintenance->id,
+                'Mecánicos de apoyo actualizados en mantenimiento #'.$maintenance->id,
+                null,
+                $changes
+            );
+        }
+
+        $maintenance->notifyNewSupportTechnicians($changes['added']);
+
+        return redirect()
+            ->route('mantenimientos.show', $maintenance->id)
+            ->with('success', 'Mecánicos de apoyo actualizados.');
     }
 
     public function destroy($id)

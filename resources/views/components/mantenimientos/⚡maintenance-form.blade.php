@@ -44,6 +44,9 @@ new class extends Component
     public $hours_worked = "";
     public $workshop_supplier = "";
     public $responsible_technician_id = "";
+
+    /** @var list<int|string> */
+    public array $support_technician_ids = [];
     public $assigned_driver_id = "";
     public $observations = "";
 
@@ -111,6 +114,8 @@ new class extends Component
             "hours_worked" => ["nullable", "numeric", "min:0"],
             "workshop_supplier" => ["nullable", "string", "max:255"],
             "responsible_technician_id" => array_merge(["required"], $technicianRule),
+            "support_technician_ids" => ["array"],
+            "support_technician_ids.*" => array_merge(["integer"], $technicianRule),
             "assigned_driver_id" => ["nullable", "exists:drivers,id"],
             "observations" => ["nullable", "string"],
             "evidence_invoice" => ["nullable", "file", "mimes:pdf,jpg,jpeg,png", "max:10240"],
@@ -159,6 +164,9 @@ new class extends Component
             $this->hours_worked = $maintenance->hours_worked;
             $this->workshop_supplier = $maintenance->workshop_supplier;
             $this->responsible_technician_id = $maintenance->responsible_technician_id;
+            $this->support_technician_ids = Schema::hasTable("maintenance_support_technicians")
+                ? $maintenance->supportTechnicians()->pluck("users.id")->map(fn ($id) => (int) $id)->all()
+                : [];
             $this->assigned_driver_id = $maintenance->assigned_driver_id;
             $this->observations = $maintenance->observations;
             $this->createdByName = $this->hasCreatedByColumn()
@@ -392,6 +400,8 @@ new class extends Component
                 ? "Mantenimiento creado. El costo supera el umbral de aprobación; quedó pendiente de aprobación."
                 : "Mantenimiento creado correctamente.");
         }
+
+        $this->syncSupportTechnicians($maintenance);
 
         $evidenceData = [];
         if ($this->evidence_invoice) {
@@ -696,6 +706,7 @@ new class extends Component
         return view("livewire.mantenimientos.maintenance-form", [
             "vehicles" => $vehicles,
             "technicians" => $technicians,
+            "hasSupportTechnicians" => Schema::hasTable("maintenance_support_technicians"),
             "drivers" => $drivers,
             "templates" => $templates,
             "maintenance" => $maintenance,
@@ -873,6 +884,24 @@ new class extends Component
                 "movement_date" => now()->toDateString(),
             ]);
         }
+    }
+
+    private function syncSupportTechnicians(Maintenance $maintenance): void
+    {
+        $changes = $maintenance->syncSupportTechnicians($this->support_technician_ids, auth()->id());
+        if ($changes["added"] === [] && $changes["removed"] === []) {
+            return;
+        }
+
+        app(AuditService::class)->log(
+            "sync_maintenance_support_technicians",
+            "Maintenance",
+            $maintenance->id,
+            "Mecánicos de apoyo actualizados en mantenimiento #".$maintenance->id,
+            null,
+            $changes
+        );
+        $maintenance->notifyNewSupportTechnicians($changes["added"]);
     }
 
     private function hasCreatedByColumn(): bool
