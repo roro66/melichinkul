@@ -5,6 +5,7 @@ namespace App\Livewire\Conductores;
 use App\Models\Driver;
 use App\Services\LicenseAlertService;
 use App\Support\ChileanValidationHelper;
+use Illuminate\Validation\Rule;
 use Livewire\Component;
 
 class DriverForm extends Component
@@ -55,11 +56,11 @@ class DriverForm extends Component
             'observations' => ['nullable', 'string'],
         ];
 
+        $uniqueRut = Rule::unique('drivers', 'rut')->whereNull('deleted_at');
         if ($this->driverId) {
-            $rules['rut'][] = 'unique:drivers,rut,' . $this->driverId;
-        } else {
-            $rules['rut'][] = 'unique:drivers,rut';
+            $uniqueRut->ignore($this->driverId);
         }
+        $rules['rut'][] = $uniqueRut;
 
         return $rules;
     }
@@ -95,6 +96,7 @@ class DriverForm extends Component
 
     public function save(): mixed
     {
+        $this->rut = ChileanValidationHelper::normalizarRut($this->rut);
         $this->validate();
 
         $data = [
