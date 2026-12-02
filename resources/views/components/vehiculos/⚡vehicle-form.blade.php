@@ -6,6 +6,8 @@ use App\Models\Vehicle;
 use App\Models\VehicleCategory;
 use App\Services\AssignmentService;
 use App\Support\ChileanValidationHelper;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
 new class extends Component
@@ -47,7 +49,7 @@ new class extends Component
         "engine_number" => ["nullable", "string", "max:255"],
         "chassis_number" => ["nullable", "string", "max:255"],
         "category_id" => ["nullable", "exists:vehicle_categories,id"],
-        "fuel_type" => ["required", "string", "in:gasoline,diesel,electric,hybrid,gnv"],
+        "fuel_type" => ["required", "string", "in:gasoline,diesel,gas,electric,hybrid,gnv"],
         "status" => ["required", "string", "in:active,inactive,maintenance,decommissioned"],
         "current_mileage" => ["nullable", "numeric", "min:0"],
         "current_hours" => ["nullable", "numeric", "min:0"],
@@ -76,6 +78,9 @@ new class extends Component
         "model.required" => "El modelo es obligatorio.",
         "year.required" => "El año es obligatorio.",
         "incorporation_date.required" => "La fecha de incorporación es obligatoria.",
+        "fuel_type.in" => "El tipo de combustible no es válido.",
+        "year.integer" => "El año debe ser un número. Ejemplo: 2024.",
+        "purchase_value.integer" => "El valor de compra debe ser un número entero.",
     ];
 
     public function mount($id = null)
@@ -110,6 +115,8 @@ new class extends Component
             $this->safety_botiquin = $vehicle->safety_botiquin ?? "";
             $this->safety_gancho_arrastre = $vehicle->safety_gancho_arrastre ?? "";
             $this->safety_last_inspection_date = $vehicle->safety_last_inspection_date?->format("Y-m-d") ?? "";
+        } else {
+            $this->incorporation_date = now()->toDateString();
         }
     }
 
@@ -127,14 +134,38 @@ new class extends Component
             }
         };
 
-        // Sin id, la regla no debe llevar un valor vacío: PostgreSQL rechaza comparar el bigint con "".
-        $uniqueRule = "unique:vehicles,license_plate";
+        $this->license_plate = strtoupper(trim($this->license_plate));
+        if ($this->category_id === "") {
+            $this->category_id = null;
+        }
+        if ($this->current_driver_id === "") {
+            $this->current_driver_id = null;
+        }
+        if ($this->purchase_value === "") {
+            $this->purchase_value = null;
+        }
+        if ($this->current_mileage === "" || $this->current_mileage === null) {
+            $this->current_mileage = 0;
+        }
+        if ($this->current_hours === "" || $this->current_hours === null) {
+            $this->current_hours = 0;
+        }
+
+        // Un vehículo eliminado no ocupa la patente. Sin id, no se envía un valor vacío.
+        $uniqueRule = Rule::unique("vehicles", "license_plate")->whereNull("deleted_at");
         if ($this->vehicleId) {
-            $uniqueRule .= "," . $this->vehicleId;
+            $uniqueRule->ignore($this->vehicleId);
         }
         $this->rules["license_plate"][] = $uniqueRule;
 
-        $this->validate();
+        try {
+            $this->validate();
+        } catch (ValidationException $e) {
+            $message = $e->validator->errors()->first() ?: "No se guardó el vehículo. Revisa los datos.";
+            $encoded = json_encode($message, JSON_UNESCAPED_UNICODE);
+            $this->js("document.querySelector('main.main-content')?.scrollTo({top:0,behavior:'smooth'}); if (typeof swalError === 'function') { swalError({$encoded}); }");
+            throw $e;
+        }
 
         $driverId = $this->current_driver_id ? (int) $this->current_driver_id : null;
         $data = [

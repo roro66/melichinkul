@@ -1,5 +1,15 @@
 <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
     <form wire:submit="save" class="space-y-6">
+        @if($errors->any())
+        <div class="rounded-lg bg-red-50 dark:bg-red-900/20 px-3 py-2 text-red-800 dark:text-red-200 text-sm">
+            <p class="font-medium">No se guardó el vehículo. Revisa esto:</p>
+            <ul class="mt-1 list-disc pl-5">
+                @foreach($errors->all() as $error)
+                <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+        @endif
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
                 <label for="patente" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -17,7 +27,7 @@
                 <label for="categoria_id" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     Categoría
                 </label>
-                <select id="categoria_id" wire:model="categoria_id" 
+                <select id="categoria_id" wire:model="category_id" 
                     class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
                     <option value="">Seleccionar categoría</option>
                     @foreach($categories as $category)
@@ -71,6 +81,9 @@
                     <option value="electric">Eléctrico</option>
                     <option value="hybrid">Híbrido</option>
                 </select>
+                @error("fuel_type")
+                    <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
             </div>
 
             <div>
