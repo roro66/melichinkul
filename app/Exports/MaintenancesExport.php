@@ -38,16 +38,19 @@ class MaintenancesExport implements FromQuery, WithHeadings, WithMapping, WithSt
         }
 
         if (isset($this->filters['search']) && !empty($this->filters['search'])) {
-            $search = $this->filters['search'];
-            $query->where(function ($q) use ($search) {
-                $q->whereHas('vehicle', function ($vehicleQuery) use ($search) {
-                    $vehicleQuery->where('license_plate', 'like', "%{$search}%")
-                                 ->orWhere('brand', 'like', "%{$search}%")
-                                 ->orWhere('model', 'like', "%{$search}%");
-                })
-                ->orWhere('work_description', 'like', "%{$search}%")
-                ->orWhere('entry_reason', 'like', "%{$search}%");
-            });
+            $search = ltrim(trim((string) $this->filters['search']), '#');
+            if ($search !== '') {
+                $query->where(function ($q) use ($search) {
+                    $q->whereRaw('CAST(maintenances.id AS TEXT) LIKE ?', ['%'.$search.'%'])
+                        ->orWhereHas('vehicle', function ($vehicleQuery) use ($search) {
+                            $vehicleQuery->where('license_plate', 'like', "%{$search}%")
+                                         ->orWhere('brand', 'like', "%{$search}%")
+                                         ->orWhere('model', 'like', "%{$search}%");
+                        })
+                        ->orWhere('work_description', 'like', "%{$search}%")
+                        ->orWhere('entry_reason', 'like', "%{$search}%");
+                });
+            }
         }
 
         return $query->orderBy('scheduled_date', 'desc');

@@ -29,6 +29,7 @@
                 <table id="maintenances-table" class="display nowrap w-full" style="width:100%">
                     <thead>
                         <tr>
+                            <th>N°</th>
                             <th>Fecha Programada</th>
                             <th>Vehículo</th>
                             <th>Tipo</th>
@@ -56,6 +57,14 @@ document.addEventListener('DOMContentLoaded', function() {
             type: 'GET'
         },
         columns: [
+            {
+                data: 'id',
+                name: 'maintenances.id',
+                searchable: false,
+                render: function(data) {
+                    return '<span class="font-bold text-indigo-600 dark:text-indigo-300">#' + data + '</span>';
+                }
+            },
             { 
                 data: 'formatted_date', 
                 name: 'scheduled_date',
@@ -103,10 +112,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 className: 'no-export' 
             }
         ],
-        order: [[0, 'desc']],
+        order: [[1, 'desc']],
         columnDefs: [
-            { className: "text-left", targets: [0, 1, 2, 3, 4, 5] },
-            { className: "text-right", targets: [6] }
+            { className: "text-left", targets: [0, 1, 2, 3, 4, 5, 6] },
+            { className: "text-right", targets: [7] }
         ]
     });
 });

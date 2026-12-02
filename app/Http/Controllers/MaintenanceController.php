@@ -74,45 +74,51 @@ class MaintenanceController extends Controller
             $maintenances = Maintenance::with($indexWith)
                 ->select('maintenances.*');
 
-            // Aplicar búsqueda global
+            // Aplicar búsqueda global. El número se compara como texto para aceptar 3314 o #3314.
             if (request()->has('search') && request()->get('search')['value']) {
-                $search = request()->get('search')['value'];
-                $maintenances->where(function ($query) use ($search) {
-                    $query->whereHas('vehicle', function ($vehicleQuery) use ($search) {
-                        $vehicleQuery->where('license_plate', 'like', "%{$search}%")
-                                     ->orWhere('brand', 'like', "%{$search}%")
-                                     ->orWhere('model', 'like', "%{$search}%");
-                    })
-                    ->orWhere('work_description', 'like', "%{$search}%")
-                    ->orWhere('entry_reason', 'like', "%{$search}%");
-                });
+                $search = ltrim(trim((string) request()->get('search')['value']), '#');
+                if ($search !== '') {
+                    $maintenances->where(function ($query) use ($search) {
+                        $query->whereRaw('CAST(maintenances.id AS TEXT) LIKE ?', ['%'.$search.'%'])
+                            ->orWhereHas('vehicle', function ($vehicleQuery) use ($search) {
+                                $vehicleQuery->where('license_plate', 'like', "%{$search}%")
+                                             ->orWhere('brand', 'like', "%{$search}%")
+                                             ->orWhere('model', 'like', "%{$search}%");
+                            })
+                            ->orWhere('work_description', 'like', "%{$search}%")
+                            ->orWhere('entry_reason', 'like', "%{$search}%");
+                    });
+                }
             }
 
-            // Filtro por vehículo
-            if (request()->has('columns') && request()->get('columns')[1]['search']['value']) {
-                $vehicleId = request()->get('columns')[1]['search']['value'];
+            // Filtro por vehículo (columna 2: el número ocupa la 0 y la fecha la 1)
+            if (request()->has('columns') && request()->get('columns')[2]['search']['value']) {
+                $vehicleId = request()->get('columns')[2]['search']['value'];
                 if ($vehicleId) {
                     $maintenances->where('vehicle_id', $vehicleId);
                 }
             }
 
             // Filtro por tipo
-            if (request()->has('columns') && request()->get('columns')[2]['search']['value']) {
-                $type = request()->get('columns')[2]['search']['value'];
+            if (request()->has('columns') && request()->get('columns')[3]['search']['value']) {
+                $type = request()->get('columns')[3]['search']['value'];
                 if ($type) {
                     $maintenances->where('type', $type);
                 }
             }
 
             // Filtro por estado
-            if (request()->has('columns') && request()->get('columns')[3]['search']['value']) {
-                $status = request()->get('columns')[3]['search']['value'];
+            if (request()->has('columns') && request()->get('columns')[4]['search']['value']) {
+                $status = request()->get('columns')[4]['search']['value'];
                 if ($status) {
                     $maintenances->where('status', $status);
                 }
             }
 
             return DataTables::of($maintenances)
+                ->filter(function () {
+                    // La búsqueda global ya quedó aplicada arriba, con el número incluido.
+                }, false)
                 ->addColumn('vehicle_info', function ($maintenance) {
                     if ($maintenance->vehicle) {
                         return $maintenance->vehicle->license_plate . '<br><span class="text-xs text-gray-500 dark:text-gray-400">' 
