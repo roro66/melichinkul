@@ -28,6 +28,7 @@ class SendLicenseRemindersCommand extends Command
             return self::SUCCESS;
         }
 
+        $licenses->closeOrphaned();
         $pending = $licenses->pendingReminders();
         if ($pending->isEmpty()) {
             $this->info('Sin licencias pendientes de aviso.');

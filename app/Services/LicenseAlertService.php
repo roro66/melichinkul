@@ -32,6 +32,8 @@ class LicenseAlertService
             $created += $this->refreshDriver($driver, $today)['created'];
         }
 
+        $this->closeOrphaned();
+
         return $created;
     }
 
@@ -43,6 +45,12 @@ class LicenseAlertService
     public function refreshDriver(Driver $driver, ?Carbon $today = null, bool $clearSnooze = false): array
     {
         $today = ($today ?? Carbon::today())->copy()->startOfDay();
+        if ($driver->trashed()) {
+            $closed = $this->closeOpenForDriver($driver->id);
+
+            return ['created' => 0, 'closed' => $closed, 'state' => 'clear'];
+        }
+
         $level = $driver->active ? $this->level($driver, $today) : null;
 
         if ($level === null) {
@@ -118,7 +126,37 @@ class LicenseAlertService
             })
             ->orderBy('due_date')
             ->orderBy('id')
+            ->get()
+            ->filter(fn (Alert $alert) => $this->driverCanBeReminded($alert))
+            ->values();
+    }
+
+    /**
+     * Cierra avisos de licencia cuyo conductor ya no existe, fue eliminado o está inactivo.
+     */
+    public function closeOrphaned(): int
+    {
+        $closed = 0;
+        $open = Alert::query()
+            ->whereIn('type', self::TYPES)
+            ->where('status', '!=', 'closed')
+            ->orderBy('id')
             ->get();
+
+        foreach ($open as $alert) {
+            if ($this->driverCanBeReminded($alert)) {
+                continue;
+            }
+            $this->closeAlert($alert);
+            $closed++;
+        }
+
+        return $closed;
+    }
+
+    public function closeForDriver(int $driverId): int
+    {
+        return $this->closeOpenForDriver($driverId);
     }
 
     /**
@@ -244,6 +282,18 @@ class LicenseAlertService
         return null;
     }
 
+    private function driverCanBeReminded(Alert $alert): bool
+    {
+        $driverId = (int) ($alert->metadata['driver_id'] ?? 0);
+        if ($driverId < 1) {
+            return false;
+        }
+
+        $driver = Driver::withTrashed()->find($driverId);
+
+        return $driver !== null && ! $driver->trashed() && $driver->active;
+    }
+
     /**
      * @return Collection<int, Alert>
      */
@@ -253,12 +303,20 @@ class LicenseAlertService
             return collect();
         }
 
-        return Alert::query()
+        $query = Alert::query()
             ->whereIn('type', self::TYPES)
             ->where('status', '!=', 'closed')
-            ->whereRaw("metadata->>'driver_id' = ?", [(string) $driverId])
-            ->orderBy('id')
-            ->get();
+            ->orderBy('id');
+
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            return $query
+                ->whereRaw("metadata->>'driver_id' = ?", [(string) $driverId])
+                ->get();
+        }
+
+        return $query->get()
+            ->filter(fn (Alert $alert) => (int) ($alert->metadata['driver_id'] ?? 0) === $driverId)
+            ->values();
     }
 
     /**

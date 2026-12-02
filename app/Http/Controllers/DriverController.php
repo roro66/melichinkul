@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Driver;
 use App\Models\DriverDocument;
+use App\Services\LicenseAlertService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -158,6 +159,7 @@ class DriverController extends Controller
     {
         try {
             $driver = Driver::findOrFail($id);
+            app(LicenseAlertService::class)->closeForDriver($driver->id);
             $driver->delete();
 
             return response()->json([
