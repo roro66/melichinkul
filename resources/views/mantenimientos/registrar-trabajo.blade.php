@@ -120,8 +120,8 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <input type="file" name="external_document" id="external_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="sr-only" data-file-name="external_document_name">
-                    <label for="external_document" class="inline-flex items-center px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg cursor-pointer">
+                    <label for="external_document" class="relative inline-flex items-center overflow-hidden px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg cursor-pointer">
+                        <input type="file" name="external_document" id="external_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-file-name="external_document_name">
                         <i class="fas fa-paperclip mr-2"></i> Seleccionar boleta o factura
                     </label>
                     <span id="external_document_name" class="text-xs text-amber-900 dark:text-amber-100">Ningún archivo</span>
@@ -267,8 +267,8 @@
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <input type="file" name="document_image" id="document_image" accept=".pdf,.jpg,.jpeg,.png,.webp" class="sr-only" data-file-name="document_image_name">
-                        <label for="document_image" class="inline-flex items-center px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium rounded-lg cursor-pointer">
+                        <label for="document_image" class="relative inline-flex items-center overflow-hidden px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium rounded-lg cursor-pointer">
+                            <input type="file" name="document_image" id="document_image" accept=".pdf,.jpg,.jpeg,.png,.webp" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-file-name="document_image_name">
                             <i class="fas fa-paperclip mr-2"></i> Seleccionar comprobante
                         </label>
                         <span id="document_image_name" class="text-xs text-violet-900 dark:text-violet-100">Ningún archivo</span>

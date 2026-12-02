@@ -428,6 +428,23 @@
             from { transform: rotateY(0deg); }
             to { transform: rotateY(360deg); }
         }
+
+        /* El marco (menú y barra superior) no se desplaza. Solo el contenido. */
+        html, body {
+            height: 100%;
+            overflow: clip;
+        }
+        #melichinkul-app-shell,
+        #sidebar,
+        #app-column,
+        main.main-content {
+            position: relative;
+            min-height: 0;
+        }
+        main.main-content,
+        main.main-content .overflow-y-auto {
+            overscroll-behavior: contain;
+        }
     </style>
 </head>
 <body class="h-full bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
@@ -683,7 +700,7 @@
         <div id="sidebar-overlay" class="fixed inset-0 bg-gray-600 bg-opacity-75 z-40 lg:hidden hidden"></div>
 
         <!-- Contenido principal -->
-        <div class="flex-1 flex flex-col overflow-hidden lg:ml-0">
+        <div id="app-column" class="flex-1 flex flex-col overflow-hidden lg:ml-0">
             <!-- Header superior -->
             <header class="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 h-16 flex items-center justify-between px-4 lg:px-6 gap-4">
                 <button id="sidebar-toggle" class="lg:hidden text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
