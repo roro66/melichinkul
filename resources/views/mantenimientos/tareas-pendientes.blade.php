@@ -45,7 +45,8 @@
                         </td>
                         <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ __('mantenimiento.types.' . $m->type, [], 'es') }}</td>
                         <td class="px-4 py-3 text-sm">
-                            {{ __('mantenimiento.statuses.' . $m->status, [], 'es') }}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {{ $m->priorityColorClasses() }}">{{ $m->priorityLabel() }}</span>
+                            <span class="block mt-1">{{ __('mantenimiento.statuses.' . $m->status, [], 'es') }}</span>
                             @if($m->waitingLabel())
                             <span class="block mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">{{ $m->waitingLabel() }}</span>
                             @endif
@@ -55,7 +56,7 @@
                         <td class="px-4 py-3 text-right text-sm space-x-2">
                             <a href="{{ route('mantenimientos.show', $m->id) }}" class="text-indigo-600 dark:text-indigo-400 hover:underline">Ver</a>
                             @can('maintenances.record_work')
-                            @if($m->allowsTechnician(auth()->user()) && !in_array($m->status, ['completed', 'cancelled'], true))
+                            @if($m->allowsTechnician(auth()->user()) && ! $m->isClosed())
                             <a href="{{ route('mantenimientos.registrar-trabajo', $m) }}" class="text-amber-600 dark:text-amber-400 hover:underline">Trabajo</a>
                             @endif
                             @endcan

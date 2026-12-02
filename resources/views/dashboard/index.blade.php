@@ -62,10 +62,10 @@
                     </div>
                     <div class="ml-5 w-0 flex-1">
                         <dl>
-                            <dt class="text-sm font-medium text-yellow-700 dark:text-white truncate">En Proceso</dt>
+                            <dt class="text-sm font-medium text-yellow-700 dark:text-white truncate">En reparación</dt>
                             <dd class="text-2xl font-bold text-yellow-900 dark:text-white">{{ $stats['mantenimientos_en_proceso'] }}</dd>
                             <dd class="text-xs text-yellow-700 dark:text-gray-200 mt-1">
-                                {{ $stats['mantenimientos_programados'] }} programados
+                                {{ $stats['mantenimientos_programados'] }} recién ingresados
                             </dd>
                         </dl>
                     </div>
@@ -85,7 +85,7 @@
                             <dt class="text-sm font-medium text-green-700 dark:text-white truncate">Costo del Mes</dt>
                             <dd class="text-2xl font-bold text-green-900 dark:text-white">${{ number_format($costo_mes_actual, 0, ',', '.') }}</dd>
                             <dd class="text-xs text-green-700 dark:text-gray-200 mt-1">
-                                {{ $stats['mantenimientos_completados_mes'] }} completados
+                                {{ $stats['mantenimientos_completados_mes'] }} terminados
                             </dd>
                         </dl>
                     </div>

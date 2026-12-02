@@ -75,7 +75,7 @@ class GenerateAlertsCommand extends Command
 
         // Overdue maintenances (scheduled in the past, not completed)
         $overdue = Maintenance::with('vehicle')
-            ->whereIn('status', ['scheduled', 'in_progress'])
+            ->whereIn('status', Maintenance::OPEN_STATUSES)
             ->where('scheduled_date', '<', $today)
             ->get();
 

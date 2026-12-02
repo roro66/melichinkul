@@ -9,10 +9,18 @@
             <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Mantenimientos</h1>
             <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">Gestión de mantenimientos de vehículos</p>
         </div>
+        <div class="flex flex-wrap gap-2">
+        @if(auth()->user()->hasAnyRole(['administrator', 'supervisor']))
+        <a href="{{ route('mantenimientos.hora-hombre') }}"
+            class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">
+            Hora hombre
+        </a>
+        @endif
         <a href="{{ route('mantenimientos.create') }}" 
             class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white rounded-lg transition-colors duration-150">
             Nuevo Mantenimiento
         </a>
+        </div>
     </div>
 
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">

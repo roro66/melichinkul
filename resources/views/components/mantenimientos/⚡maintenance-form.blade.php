@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Maintenance;
+use App\Models\MaintenanceAttachment;
 use App\Models\MaintenancePurchaseItem;
 use App\Models\MaintenanceTemplate;
 use App\Models\InventoryMovement;
@@ -29,7 +30,9 @@ new class extends Component
     public $template_id = "";
     public $vehicle_id = "";
     public $type = "preventive";
-    public $status = "scheduled";
+    public $priority = "media";
+    public $status = "recien_ingresado";
+    public array $problemMedia = [];
     public $scheduled_date = "";
     public $start_date = "";
     public $end_date = "";
@@ -99,7 +102,10 @@ new class extends Component
         return [
             "vehicle_id" => ["required", "exists:vehicles,id"],
             "type" => ["required", "string", "in:preventive,corrective,inspection"],
-            "status" => ["required", "string", "in:scheduled,in_progress,completed,pending_approval,cancelled"],
+            "priority" => ["required", "string", "in:alta,media,baja"],
+            "status" => ["nullable", "string"],
+            "problemMedia" => ["array", "max:6"],
+            "problemMedia.*" => ["file", "mimes:jpg,jpeg,png,webp,mp4,mov,webm", "max:20480"],
             "scheduled_date" => ["required", "date"],
             "start_date" => ["nullable", "date"],
             "end_date" => ["nullable", "date"],
@@ -149,6 +155,7 @@ new class extends Component
             $this->maintenanceId = $maintenance->id;
             $this->vehicle_id = $maintenance->vehicle_id;
             $this->type = $maintenance->type;
+            $this->priority = $maintenance->priority ?: "media";
             $this->status = $maintenance->status;
             $this->scheduled_date = $maintenance->scheduled_date?->format("Y-m-d");
             $this->start_date = $maintenance->start_date?->format("Y-m-d");
@@ -327,42 +334,33 @@ new class extends Component
             $oldAuditSnapshot = Maintenance::findOrFail($this->maintenanceId)->only($this->maintenanceAuditKeys());
         }
 
-        $status = $this->status;
-        $totalCost = (int) ($this->total_cost ?? 0);
-        $threshold = (int) config('maintenance.approval_threshold', 500_000);
-        if ($status === 'completed' && $totalCost > $threshold) {
-            $status = 'pending_approval';
-        }
-
-        if ($status === 'completed' || $status === 'pending_approval') {
-            $maintenanceForCheck = $this->maintenanceId ? Maintenance::find($this->maintenanceId) : null;
-            if ($maintenanceForCheck && ! $maintenanceForCheck->hasRequiredChecklistCompleted()) {
-                $this->addError('work_description', 'Debe marcar todos los ítems obligatorios del checklist antes de completar el mantenimiento.');
-                return;
+        foreach ($this->problemMedia as $index => $file) {
+            $mime = (string) $file->getMimeType();
+            $isVideo = str_starts_with($mime, "video/");
+            $limit = $isVideo ? 20 * 1024 * 1024 : 8 * 1024 * 1024;
+            if ($file->getSize() > $limit) {
+                $this->addError("problemMedia.$index", $isVideo ? "Cada video puede pesar hasta 20 MB." : "Cada imagen puede pesar hasta 8 MB.");
             }
+        }
+        if ($this->getErrorBag()->isNotEmpty()) {
+            return;
         }
 
         $data = [
             "vehicle_id" => $this->vehicle_id,
             "type" => $this->type,
-            "status" => $status,
+            "priority" => $this->priority,
             "scheduled_date" => $this->scheduled_date,
-            "start_date" => $this->start_date ?: null,
-            "end_date" => $this->end_date ?: null,
-            "mileage_at_maintenance" => $this->mileage_at_maintenance ?: null,
-            "hours_at_maintenance" => $this->hours_at_maintenance ?: null,
             "entry_reason" => $this->entry_reason ?: null,
             "work_description" => $this->work_description,
-            "work_performed" => $this->work_performed ?: null,
-            "parts_cost" => $this->parts_cost ?: 0,
-            "labor_cost" => $this->labor_cost ?: 0,
-            "total_cost" => $this->total_cost ?: 0,
-            "hours_worked" => $this->hours_worked ?: null,
             "workshop_supplier" => $this->workshop_supplier ?: null,
             "responsible_technician_id" => $this->responsible_technician_id,
             "assigned_driver_id" => $this->assigned_driver_id ?: null,
             "observations" => $this->observations ?: null,
         ];
+        if (! $this->maintenanceId) {
+            $data["status"] = "recien_ingresado";
+        }
 
         if (! $this->maintenanceId && $this->hasCreatedByColumn()) {
             $data["created_by"] = auth()->id();
@@ -371,37 +369,16 @@ new class extends Component
         if ($this->maintenanceId) {
             $maintenance = Maintenance::findOrFail($this->maintenanceId);
             $maintenance->update($data);
-            if ($status === 'completed') {
-                $maintenance->processSparePartsUsage();
-            }
-            if ($status === 'pending_approval') {
-                $this->notifySupervisorsPendingApproval($maintenance);
-            }
-            session()->flash("success", $status === 'pending_approval'
-                ? "Mantenimiento actualizado. El costo supera el umbral de aprobación; quedó pendiente de aprobación."
-                : "Mantenimiento actualizado correctamente.");
+            session()->flash("success", "Mantenimiento actualizado correctamente.");
         } else {
             $maintenance = Maintenance::create($data);
-            if ($this->template_id) {
-                $template = MaintenanceTemplate::with('spareParts')->find($this->template_id);
-                if ($template) {
-                    $template->applySparePartsTo($maintenance);
-                }
-            }
-            if ($status === 'completed') {
-                $maintenance->processSparePartsUsage();
-            }
-            if ($status === 'pending_approval') {
-                $this->notifySupervisorsPendingApproval($maintenance);
-            }
             $maintenance->load('responsibleTechnician');
             $this->notifyOnMaintenanceCreated($maintenance);
-            session()->flash("success", $status === 'pending_approval'
-                ? "Mantenimiento creado. El costo supera el umbral de aprobación; quedó pendiente de aprobación."
-                : "Mantenimiento creado correctamente.");
+            session()->flash("success", "Mantenimiento creado correctamente.");
         }
 
         $this->syncSupportTechnicians($maintenance);
+        $this->storeProblemMedia($maintenance);
 
         $evidenceData = [];
         if ($this->evidence_invoice) {
@@ -418,16 +395,6 @@ new class extends Component
         }
         if (! empty($evidenceData)) {
             $maintenance->update($evidenceData);
-        }
-
-        if ($this->hasPurchaseItemsTable()) {
-            $this->syncPurchaseItems($maintenance);
-            $maintenance->refresh();
-            $partsCost = (int) $maintenance->purchaseItems()->sum("line_total");
-            $maintenance->update([
-                "parts_cost" => $partsCost,
-                "total_cost" => $partsCost + (int) ($maintenance->labor_cost ?? 0),
-            ]);
         }
 
         $this->auditMaintenanceSaved($maintenance, $wasEdit, $oldAuditSnapshot);
@@ -700,7 +667,13 @@ new class extends Component
         $technicians = User::role('technician')->where('active', true)->orderBy('name')->get();
         $drivers = Driver::where("active", true)->orderBy("full_name")->get();
         $templates = MaintenanceTemplate::orderBy('name')->get();
-        $maintenance = $this->maintenanceId ? Maintenance::find($this->maintenanceId) : null;
+        $maintenance = null;
+        if ($this->maintenanceId) {
+            $maintenance = Maintenance::find($this->maintenanceId);
+            if ($maintenance && Schema::hasTable("maintenance_attachments")) {
+                $maintenance->load("attachments");
+            }
+        }
         $spareParts = SparePart::where("active", true)->orderBy("code")->get();
 
         return view("livewire.mantenimientos.maintenance-form", [
@@ -884,6 +857,30 @@ new class extends Component
                 "movement_date" => now()->toDateString(),
             ]);
         }
+    }
+
+    private function storeProblemMedia(Maintenance $maintenance): void
+    {
+        if (! Schema::hasTable("maintenance_attachments") || $this->problemMedia === []) {
+            return;
+        }
+
+        foreach ($this->problemMedia as $file) {
+            $mime = (string) $file->getMimeType();
+            $kind = str_starts_with($mime, "video/") ? "video" : "image";
+            $path = $file->store("maintenances/".$maintenance->id."/problema", "public");
+            MaintenanceAttachment::create([
+                "maintenance_id" => $maintenance->id,
+                "user_id" => auth()->id(),
+                "path" => $path,
+                "original_name" => $file->getClientOriginalName(),
+                "mime" => $mime,
+                "kind" => $kind,
+                "created_at" => now(),
+            ]);
+        }
+
+        $this->problemMedia = [];
     }
 
     private function syncSupportTechnicians(Maintenance $maintenance): void

@@ -144,11 +144,8 @@
                                 </p>
                             </div>
                             <div class="flex items-center space-x-3">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                                    {{ $maintenance->status === 'completed' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' : 
-                                       ($maintenance->status === 'pending_approval' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300' : 
-                                       ($maintenance->status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300' : 
-                                       'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300')) }}">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $maintenance->priorityColorClasses() }}">{{ $maintenance->priorityLabel() }}</span>
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $maintenance->statusColorClasses() }}">
                                     {{ __('mantenimiento.statuses.' . $maintenance->status, [], 'es') }}
                                 </span>
                                 <a href="{{ route('mantenimientos.show', $maintenance->id) }}" 
@@ -221,7 +218,10 @@
             <!-- Pestaña: Mantenimientos -->
             <div x-show="activeTab === 'mantenimientos'" class="space-y-4 w-full">
                 <div class="flex justify-between items-center">
-                    <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Historial de Mantenimientos</h3>
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Ficha clínica</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Cada mantenimiento es una consulta. Si la reparación queda mal, se reabre el mismo ticket. Un problema nuevo es otro ticket.</p>
+                    </div>
                     <a href="{{ route('mantenimientos.create') }}?vehicle_id={{ $vehicle->id }}" 
                        class="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white rounded-lg transition-colors duration-150 text-sm">
                         <i class="fas fa-plus mr-2"></i> Nuevo Mantenimiento
@@ -262,12 +262,8 @@
                                         </span>
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
-                                        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium
-                                            {{ $maintenance->status === 'completed' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' : 
-                                               ($maintenance->status === 'pending_approval' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300' : 
-                                               ($maintenance->status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300' : 
-                                               ($maintenance->status === 'cancelled' ? 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300' : 
-                                               'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300'))) }}">
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium {{ $maintenance->priorityColorClasses() }}">{{ $maintenance->priorityLabel() }}</span>
+                                        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium {{ $maintenance->statusColorClasses() }}">
                                             {{ __('mantenimiento.statuses.' . $maintenance->status, [], 'es') }}
                                         </span>
                                     </td>

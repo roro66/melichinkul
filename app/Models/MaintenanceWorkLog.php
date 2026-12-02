@@ -30,8 +30,14 @@ class MaintenanceWorkLog extends Model
         'user_id',
         'situation',
         'body',
+        'hours',
+        'hourly_rate',
         'spare_part_id',
         'part_note',
+        'external_part',
+        'external_cost',
+        'external_document_path',
+        'kind',
         'created_at',
     ];
 
@@ -39,7 +45,20 @@ class MaintenanceWorkLog extends Model
     {
         return [
             'created_at' => 'datetime',
+            'hours' => 'decimal:2',
+            'hourly_rate' => 'integer',
+            'external_cost' => 'integer',
         ];
+    }
+
+    public function laborAmount(): int
+    {
+        return (int) round(((float) $this->hours) * (int) $this->hourly_rate);
+    }
+
+    public function isReopen(): bool
+    {
+        return $this->kind === 'reapertura';
     }
 
     public function maintenance(): BelongsTo

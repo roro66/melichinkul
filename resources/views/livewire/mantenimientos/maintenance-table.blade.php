@@ -105,11 +105,8 @@
                                 </span>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                                    {{$maintenance->status === 'completed' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' : 
-                                       ($maintenance->status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300' : 
-                                       ($maintenance->status === 'cancelled' ? 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300' : 
-                                       'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300'))}}">
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $maintenance->priorityColorClasses() }}">{{ $maintenance->priorityLabel() }}</span>
+                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $maintenance->statusColorClasses() }}">
                                     {{ __('mantenimiento.statuses.' . $maintenance->status, [], 'es') }}
                                 </span>
                                 @if($maintenance->waitingLabel())

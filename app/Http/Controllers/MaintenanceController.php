@@ -9,6 +9,7 @@ use App\Models\MaintenanceSparePart;
 use App\Models\MaintenanceWorkLog;
 use App\Models\SparePart;
 use App\Models\User;
+use App\Models\WorkshopSetting;
 use App\Exports\MaintenancesExport;
 use App\Services\AuditService;
 use Yajra\DataTables\Facades\DataTables;
@@ -37,7 +38,7 @@ class MaintenanceController extends Controller
         }
 
         $maintenances = Maintenance::with($calendarWith)
-            ->whereIn('status', ['scheduled', 'in_progress'])
+            ->whereIn('status', Maintenance::OPEN_STATUSES)
             ->whereBetween('scheduled_date', [$start, $end])
             ->orderBy('scheduled_date')
             ->orderBy('id')
@@ -125,16 +126,11 @@ class MaintenanceController extends Controller
                     return "<span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {$color}'>{$typeText}</span>";
                 })
                 ->addColumn('status_badge', function ($maintenance) {
-                    $statusColors = [
-                        'scheduled' => 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300',
-                        'in_progress' => 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300',
-                        'completed' => 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300',
-                        'pending_approval' => 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300',
-                        'cancelled' => 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300',
-                    ];
-                    $color = $statusColors[$maintenance->status] ?? $statusColors['scheduled'];
-                    $statusText = __('mantenimiento.statuses.' . $maintenance->status, [], 'es');
-                    $html = "<div class='flex flex-col items-start gap-1'><span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {$color}'>{$statusText}</span>";
+                    $color = $maintenance->statusColorClasses();
+                    $statusText = e(__('mantenimiento.statuses.' . $maintenance->status, [], 'es'));
+                    $priority = e($maintenance->priorityLabel());
+                    $priorityColor = $maintenance->priorityColorClasses();
+                    $html = "<div class='flex flex-col items-start gap-1'><span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {$priorityColor}'>{$priority}</span><span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {$color}'>{$statusText}</span>";
                     $wait = $maintenance->waitingLabel();
                     if ($wait) {
                         $html .= "<span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300'>{$wait}</span>";
@@ -157,7 +153,7 @@ class MaintenanceController extends Controller
                     }
                     if ($user->can('maintenances.record_work')
                         && $maintenance->allowsTechnician($user)
-                        && ! in_array($maintenance->status, ['completed', 'cancelled'], true)) {
+                        && ! $maintenance->isClosed()) {
                         $html .= "<a href='" . route('mantenimientos.registrar-trabajo', $maintenance) . "' class='text-amber-600 dark:text-amber-400 hover:text-amber-800 text-xs font-medium whitespace-nowrap' title='Trabajos realizados'><i class='fas fa-wrench mr-1'></i>Trabajo</a>";
                     }
                     if ($user->can('maintenances.delete')) {
@@ -218,7 +214,7 @@ class MaintenanceController extends Controller
         }
 
         $query = Maintenance::with($pendingWith)
-            ->whereNotIn('status', ['completed', 'cancelled']);
+            ->whereNotIn('status', Maintenance::CLOSED_STATUSES);
 
         $isTechnicianOnly = $request->user()->hasRole('technician')
             && ! $request->user()->hasAnyRole(['administrator', 'supervisor', 'administrativo']);
@@ -234,7 +230,8 @@ class MaintenanceController extends Controller
         }
 
         $maintenances = $query
-            ->orderByRaw("CASE status WHEN 'in_progress' THEN 1 WHEN 'pending_approval' THEN 2 WHEN 'scheduled' THEN 3 ELSE 4 END")
+            ->orderByRaw("CASE priority WHEN 'alta' THEN 1 WHEN 'media' THEN 2 WHEN 'baja' THEN 3 ELSE 4 END")
+            ->orderByRaw("CASE status WHEN 'en_reparacion' THEN 1 WHEN 'in_progress' THEN 1 WHEN 'recien_ingresado' THEN 2 WHEN 'scheduled' THEN 2 ELSE 3 END")
             ->orderBy('scheduled_date')
             ->orderBy('id')
             ->paginate(30)
@@ -245,7 +242,7 @@ class MaintenanceController extends Controller
 
     public function showRegistrarTrabajo(Request $request, Maintenance $maintenance)
     {
-        $this->assertTechnicianCanRecordWork($request, $maintenance);
+        $this->assertCanViewWork($request, $maintenance);
 
         $workWith = [
             'maintenanceSpareParts.sparePart',
@@ -257,6 +254,9 @@ class MaintenanceController extends Controller
         ];
         if (Schema::hasTable('maintenance_support_technicians')) {
             $workWith[] = 'supportTechnicians';
+        }
+        if (Schema::hasTable('maintenance_attachments')) {
+            $workWith[] = 'attachments';
         }
         $maintenance->load($workWith);
         $spareParts = SparePart::where('active', true)->orderBy('code')->get();
@@ -333,21 +333,40 @@ class MaintenanceController extends Controller
         $this->assertTechnicianCanRecordWork($request, $maintenance);
 
         $validated = $request->validate([
-            'situation' => ['required', 'in:'.implode(',', array_keys(MaintenanceWorkLog::SITUATIONS))],
             'body' => ['required', 'string', 'max:5000'],
-            'spare_part_id' => ['nullable', 'exists:spare_parts,id'],
-            'part_note' => ['nullable', 'string', 'max:255'],
+            'hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
+            'external_part' => ['nullable', 'string', 'max:255'],
+            'external_cost' => ['nullable', 'integer', 'min:0'],
+            'external_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ]);
+
+        $externalPart = trim((string) ($validated['external_part'] ?? ''));
+        $externalCost = (int) ($validated['external_cost'] ?? 0);
+        if (($externalPart !== '' || $externalCost > 0) && ! $request->hasFile('external_document')) {
+            return redirect()->back()->withInput()->withErrors([
+                'external_document' => 'Adjunta la boleta o factura de la reparación fuera del taller.',
+            ]);
+        }
+
+        $documentPath = null;
+        if ($request->hasFile('external_document')) {
+            $documentPath = $request->file('external_document')->store('maintenances/'.$maintenance->id.'/externos', 'public');
+        }
 
         $log = MaintenanceWorkLog::create([
             'maintenance_id' => $maintenance->id,
             'user_id' => $request->user()->id,
-            'situation' => $validated['situation'],
+            'situation' => null,
             'body' => trim($validated['body']),
-            'spare_part_id' => ($validated['spare_part_id'] ?? null) ?: null,
-            'part_note' => trim((string) ($validated['part_note'] ?? '')) ?: null,
+            'hours' => $validated['hours'] ?? 0,
+            'hourly_rate' => WorkshopSetting::hourlyRate(),
+            'external_part' => $externalPart !== '' ? $externalPart : null,
+            'external_cost' => $externalCost,
+            'external_document_path' => $documentPath,
+            'kind' => 'tarea',
             'created_at' => now(),
         ]);
+        $maintenance->syncCalculatedCosts();
 
         $this->audit->log(
             'append_maintenance_work_log',
@@ -367,7 +386,119 @@ class MaintenanceController extends Controller
 
         return redirect()
             ->route('mantenimientos.registrar-trabajo', $maintenance)
-            ->with('success', 'Línea agregada al registro. No se puede editar ni borrar.');
+            ->with('success', 'Tarea agregada. No se puede editar ni borrar.');
+    }
+
+    public function updateStatus(Request $request, Maintenance $maintenance)
+    {
+        $this->assertTechnicianCanRecordWork($request, $maintenance);
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:recien_ingresado,en_reparacion,terminado'],
+        ]);
+
+        $status = $validated['status'];
+        $data = ['status' => $status];
+        if ($status === 'en_reparacion' && $maintenance->start_date === null) {
+            $data['start_date'] = now()->toDateString();
+        }
+        if ($status === 'terminado') {
+            $data['end_date'] = now()->toDateString();
+            $data['closed_at'] = now();
+            $data['closed_by'] = $request->user()->id;
+        }
+
+        $maintenance->update($data);
+        $maintenance->syncCalculatedCosts();
+
+        $this->audit->log(
+            'update_maintenance_status',
+            'Maintenance',
+            $maintenance->id,
+            'Estado del mantenimiento #'.$maintenance->id.' cambiado a '.$status,
+            null,
+            ['status' => $status]
+        );
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', $status === 'terminado' ? 'Mantenimiento terminado.' : 'Estado actualizado.');
+    }
+
+    public function reopen(Request $request, Maintenance $maintenance)
+    {
+        $user = $request->user();
+        if (! $user->hasAnyRole(['administrator', 'supervisor'])) {
+            abort(403, 'Solo un supervisor puede volver a abrir un mantenimiento.');
+        }
+        if (! in_array($maintenance->status, ['terminado', 'completed'], true)) {
+            return redirect()->back()->with('error', 'Solo se puede reabrir un mantenimiento terminado.');
+        }
+
+        $validated = $request->validate([
+            'reopen_reason' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $maintenance->update([
+            'status' => 'en_reparacion',
+            'end_date' => null,
+            'reopened_at' => now(),
+            'reopen_reason' => trim($validated['reopen_reason']),
+        ]);
+
+        MaintenanceWorkLog::create([
+            'maintenance_id' => $maintenance->id,
+            'user_id' => $user->id,
+            'body' => trim($validated['reopen_reason']),
+            'hours' => 0,
+            'hourly_rate' => 0,
+            'kind' => 'reapertura',
+            'created_at' => now(),
+        ]);
+
+        $this->audit->log(
+            'reopen_maintenance',
+            'Maintenance',
+            $maintenance->id,
+            'Mantenimiento #'.$maintenance->id.' reabierto',
+            null,
+            ['reopen_reason' => trim($validated['reopen_reason'])]
+        );
+
+        return redirect()
+            ->route('mantenimientos.show', $maintenance->id)
+            ->with('success', 'Mantenimiento reabierto. Sigue el mismo ticket.');
+    }
+
+    public function editHourlyRate(Request $request)
+    {
+        $this->assertCanSetHourlyRate($request);
+
+        return view('mantenimientos.hora-hombre', [
+            'rate' => WorkshopSetting::hourlyRate(),
+        ]);
+    }
+
+    public function updateHourlyRate(Request $request)
+    {
+        $this->assertCanSetHourlyRate($request);
+
+        $validated = $request->validate([
+            'hourly_rate' => ['required', 'integer', 'min:0'],
+        ]);
+
+        WorkshopSetting::setHourlyRate((int) $validated['hourly_rate'], $request->user()->id);
+
+        return redirect()
+            ->route('mantenimientos.hora-hombre')
+            ->with('success', 'Valor de la hora hombre actualizado. Las tareas nuevas usarán este valor.');
+    }
+
+    private function assertCanSetHourlyRate(Request $request): void
+    {
+        if (! $request->user()->hasAnyRole(['administrator', 'supervisor'])) {
+            abort(403, 'Solo administración o supervisión puede fijar la hora hombre.');
+        }
     }
 
     public function addSparePartTechnician(Request $request, Maintenance $maintenance)
@@ -445,11 +576,23 @@ class MaintenanceController extends Controller
         if (! $request->user()->can('maintenances.record_work')) {
             abort(403);
         }
-        if (in_array($maintenance->status, ['completed', 'cancelled'], true)) {
+        if ($maintenance->isClosed()) {
             abort(403, 'Este mantenimiento ya está cerrado.');
         }
         if (! $maintenance->allowsTechnician($request->user())) {
             abort(403, 'Solo un mecánico asignado a esta tarea puede registrar los trabajos realizados.');
+        }
+    }
+
+    private function assertCanViewWork(Request $request, Maintenance $maintenance): void
+    {
+        if (! $request->user()->can('maintenances.record_work') && ! $request->user()->can('maintenances.view')) {
+            abort(403);
+        }
+        if ($request->user()->can('maintenances.record_work') && ! $request->user()->hasAnyRole(['administrator', 'supervisor', 'administrativo'])) {
+            if (! $maintenance->allowsTechnician($request->user())) {
+                abort(403, 'Solo un mecánico asignado a esta tarea puede registrar los trabajos realizados.');
+            }
         }
     }
 
@@ -521,7 +664,7 @@ class MaintenanceController extends Controller
     public function addSparePart(Request $request, int $id)
     {
         $maintenance = Maintenance::findOrFail($id);
-        if ($maintenance->status === 'completed' || $maintenance->status === 'cancelled') {
+        if ($maintenance->isClosed()) {
             return redirect()->back()->with('error', 'No se pueden agregar repuestos a un mantenimiento completado o cancelado.');
         }
 
@@ -565,7 +708,7 @@ class MaintenanceController extends Controller
     public function removeSparePart(int $id, int $pivotId)
     {
         $maintenance = Maintenance::findOrFail($id);
-        if ($maintenance->status === 'completed' || $maintenance->status === 'cancelled') {
+        if ($maintenance->isClosed()) {
             return redirect()->back()->with('error', 'No se pueden quitar repuestos de un mantenimiento completado o cancelado.');
         }
 
@@ -593,7 +736,7 @@ class MaintenanceController extends Controller
     public function toggleChecklistItem(int $id, int $itemId)
     {
         $maintenance = Maintenance::findOrFail($id);
-        if ($maintenance->status === 'completed' || $maintenance->status === 'cancelled') {
+        if ($maintenance->isClosed()) {
             return redirect()->back()->with('error', 'No se puede modificar el checklist de un mantenimiento completado o cancelado.');
         }
 

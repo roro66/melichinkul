@@ -17,6 +17,9 @@
         if ($hasSupportTechnicians) {
             $with[] = 'supportTechnicians';
         }
+        if (\Illuminate\Support\Facades\Schema::hasTable('maintenance_attachments')) {
+            $with[] = 'attachments';
+        }
         if ($hasPurchaseItemsTable) {
             $with[] = 'purchaseItems.sparePart';
         }
@@ -36,6 +39,10 @@
             <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Mantenimiento #{{ $maintenance->id }}</h1>
             <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
                 {{ $maintenance->vehicle->license_plate }} - {{ __('mantenimiento.types.' . $maintenance->type, [], 'es') }}
+            </p>
+            <p class="mt-2 flex flex-wrap gap-2">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $maintenance->priorityColorClasses() }}">{{ $maintenance->priorityLabel() }}</span>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $maintenance->statusColorClasses() }}">{{ __('mantenimiento.statuses.' . $maintenance->status, [], 'es') }}</span>
             </p>
             @if($maintenance->waitingLabel())
             <p class="mt-2">
@@ -60,8 +67,15 @@
                 Editar
             </a>
             @endcan
+            @if(auth()->user()->hasAnyRole(['administrator', 'supervisor']) && in_array($maintenance->status, ['terminado', 'completed'], true))
+            <form action="{{ route('mantenimientos.reabrir', $maintenance) }}" method="POST" class="flex flex-wrap items-end gap-2">
+                @csrf
+                <input type="text" name="reopen_reason" required maxlength="2000" placeholder="Por qué se vuelve a abrir" class="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                <button type="submit" class="px-4 py-2 border border-amber-500 text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 rounded-lg text-sm font-medium">Volver a abrir</button>
+            </form>
+            @endif
             @can('maintenances.record_work')
-            @if($maintenance->allowsTechnician(auth()->user()) && !in_array($maintenance->status, ['completed', 'cancelled'], true))
+            @if($maintenance->allowsTechnician(auth()->user()) && ! $maintenance->isClosed())
             <a href="{{ route('mantenimientos.registrar-trabajo', $maintenance) }}"
                 class="inline-flex items-center px-4 py-2 border border-amber-500 dark:border-amber-600 text-sm font-medium rounded-md text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors duration-150">
                 <i class="fas fa-wrench mr-2"></i> Trabajos realizados
@@ -94,12 +108,7 @@
             </div>
             <div>
                 <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Estado:</span>
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                    {{ $maintenance->status === 'completed' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' : 
-                       ($maintenance->status === 'pending_approval' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300' : 
-                       ($maintenance->status === 'in_progress' ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300' : 
-                       ($maintenance->status === 'cancelled' ? 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300' : 
-                       'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300'))) }}">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $maintenance->statusColorClasses() }}">
                     {{ __('mantenimiento.statuses.' . $maintenance->status, [], 'es') }}
                 </span>
             </div>
@@ -122,6 +131,12 @@
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
         <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-4">Descripción del Trabajo</h2>
         <p class="text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->work_description }}</p>
+        @if($maintenance->relationLoaded('attachments') && $maintenance->attachments->isNotEmpty())
+            <div class="mt-4">
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Fotos y videos del problema</span>
+                <div class="mt-2">@include('mantenimientos.partials.problem-media', ['attachments' => $maintenance->attachments])</div>
+            </div>
+        @endif
         
         @if($maintenance->entry_reason)
             <div class="mt-4">
@@ -140,32 +155,37 @@
 
     @if($hasWorkLogs)
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-        <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-1">Registro del trabajo</h2>
-        <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">Cada línea muestra quién la escribió, con fecha y hora. No se edita ni se borra.</p>
-        @include('mantenimientos.partials.work-log', ['logs' => $maintenance->workLogs])
+        <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-1">Tareas</h2>
+        <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">Cada tarea muestra quién la escribió, con fecha y hora. No se edita ni se borra.</p>
+        @include('mantenimientos.partials.work-log', ['logs' => $maintenance->workLogs, 'showLabor' => auth()->user()->hasAnyRole(['administrator', 'supervisor'])])
     </div>
     @endif
 
     <!-- Costos -->
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-        <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-4">Costos</h2>
+        <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-4">Horas y costos</h2>
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
-                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Costo Repuestos:</span>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Horas utilizadas:</span>
+                <p class="text-sm font-medium text-gray-900 dark:text-white">{{ $maintenance->hours_worked ?? '0' }}</p>
+            </div>
+            @if(auth()->user()->hasAnyRole(['administrator', 'supervisor']))
+            <div>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Repuestos y trabajos externos:</span>
                 <p class="text-sm font-medium text-gray-900 dark:text-white">${{ number_format($maintenance->parts_cost, 0, ',', '.') }}</p>
             </div>
             <div>
-                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Costo Mano de Obra:</span>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Mano de obra calculada:</span>
                 <p class="text-sm font-medium text-gray-900 dark:text-white">${{ number_format($maintenance->labor_cost, 0, ',', '.') }}</p>
+                @if(\App\Models\WorkshopSetting::hourlyRate() <= 0)
+                <p class="text-xs text-amber-600 dark:text-amber-400">Falta el valor de la hora hombre. Las tareas nuevas no calculan mano de obra hasta que se ingrese.</p>
+                @endif
             </div>
             <div>
-                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Costo Total:</span>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Total:</span>
                 <p class="text-lg font-bold text-gray-900 dark:text-white">${{ number_format($maintenance->total_cost, 0, ',', '.') }}</p>
             </div>
-            <div>
-                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Horas Trabajadas:</span>
-                <p class="text-sm text-gray-900 dark:text-white">{{ $maintenance->hours_worked ?? 'N/A' }} hrs</p>
-            </div>
+            @endif
         </div>
     </div>
 
@@ -187,7 +207,7 @@
                             <th class="px-4 py-2 text-right text-xs font-medium text-gray-700 dark:text-gray-300 uppercase">Subtotal</th>
                             <th class="px-4 py-2 text-left text-xs font-medium text-gray-700 dark:text-gray-300 uppercase">Comprobante</th>
                             @can('maintenances.edit')
-                            @if($maintenance->status !== 'completed' && $maintenance->status !== 'cancelled')
+                            @if(! $maintenance->isClosed())
                                 <th class="px-4 py-2 w-20"></th>
                             @endif
                             @endcan
@@ -216,7 +236,7 @@
                                     @endif
                                 </td>
                                 @can('maintenances.edit')
-                                @if($maintenance->status !== 'completed' && $maintenance->status !== 'cancelled')
+                                @if(! $maintenance->isClosed())
                                     <td class="px-4 py-2"></td>
                                 @endif
                                 @endcan
@@ -235,7 +255,7 @@
                                     <td class="px-4 py-2 text-sm text-gray-500 dark:text-gray-400 text-right">—</td>
                                     <td class="px-4 py-2 text-sm text-gray-500 dark:text-gray-400">—</td>
                                     @can('maintenances.edit')
-                                    @if($maintenance->status !== 'completed' && $maintenance->status !== 'cancelled')
+                                    @if(! $maintenance->isClosed())
                                         <td class="px-4 py-2">
                                             <form action="{{ route('mantenimientos.repuestos.remove', [$maintenance->id, $pivot->id]) }}" method="POST" class="inline" onsubmit="return confirm('¿Quitar este repuesto del mantenimiento?');">
                                                 @csrf
@@ -253,7 +273,7 @@
             </div>
         @endif
         @can('maintenances.edit')
-        @if($maintenance->status !== 'completed' && $maintenance->status !== 'cancelled')
+        @if(! $maintenance->isClosed())
             <form action="{{ route('mantenimientos.repuestos.add', $maintenance->id) }}" method="POST" class="flex flex-wrap items-end gap-3">
                 @csrf
                 <div class="min-w-[200px]">
@@ -285,7 +305,7 @@
             <li class="flex items-center justify-between py-2 border-b border-gray-200 dark:border-gray-700 last:border-0">
                 <div class="flex items-center gap-3">
                     @php $isCompleted = in_array($item->id, $completedItemIds); $completion = $completionsByItem->get($item->id); @endphp
-                    @if($maintenance->status !== 'completed' && $maintenance->status !== 'cancelled' && auth()->user()->can('maintenances.edit'))
+                    @if(! $maintenance->isClosed() && auth()->user()->can('maintenances.edit'))
                         <form action="{{ route('mantenimientos.checklist.toggle', [$maintenance->id, $item->id]) }}" method="POST" class="inline">
                             @csrf
                             <button type="submit" class="inline-flex items-center gap-2 p-2 rounded-lg {{ $isCompleted ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400' }}" title="{{ $isCompleted ? 'Desmarcar' : 'Marcar completado' }}">
@@ -342,7 +362,7 @@
                     </ul>
                 @endif
                 @can('maintenances.edit')
-                @if(!in_array($maintenance->status, ['completed', 'cancelled'], true))
+                @if(! $maintenance->isClosed())
                 <form action="{{ route('mantenimientos.mecanicos-apoyo', $maintenance) }}" method="POST" class="mt-3 space-y-2">
                     @csrf
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">

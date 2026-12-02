@@ -19,9 +19,9 @@ class DashboardController extends Controller
             'vehiculos_activos' => Vehicle::where('status', 'active')->count(),
             'vehiculos_mantenimiento' => Vehicle::where('status', 'maintenance')->count(),
             'vehiculos_inactivos' => Vehicle::where('status', 'inactive')->count(),
-            'mantenimientos_programados' => Maintenance::where('status', 'scheduled')->count(),
-            'mantenimientos_en_proceso' => Maintenance::where('status', 'in_progress')->count(),
-            'mantenimientos_completados_mes' => Maintenance::where('status', 'completed')
+            'mantenimientos_programados' => Maintenance::whereIn('status', ['recien_ingresado', 'scheduled'])->count(),
+            'mantenimientos_en_proceso' => Maintenance::whereIn('status', ['en_reparacion', 'in_progress'])->count(),
+            'mantenimientos_completados_mes' => Maintenance::whereIn('status', Maintenance::FINISHED_STATUSES)
                 ->whereMonth('end_date', now()->month)
                 ->whereYear('end_date', now()->year)
                 ->count(),
@@ -30,7 +30,7 @@ class DashboardController extends Controller
         ];
 
         // Costos del mes actual
-        $costo_mes_actual = Maintenance::where('status', 'completed')
+        $costo_mes_actual = Maintenance::whereIn('status', Maintenance::FINISHED_STATUSES)
             ->whereMonth('end_date', now()->month)
             ->whereYear('end_date', now()->year)
             ->sum('total_cost');
@@ -40,7 +40,7 @@ class DashboardController extends Controller
         for ($i = 47; $i >= 0; $i--) {
             $fecha = now()->subMonths($i);
             $mes_nombre = $fecha->format('M Y');
-            $costo = Maintenance::where('status', 'completed')
+            $costo = Maintenance::whereIn('status', Maintenance::FINISHED_STATUSES)
                 ->whereMonth('end_date', $fecha->month)
                 ->whereYear('end_date', $fecha->year)
                 ->sum('total_cost');
@@ -53,14 +53,14 @@ class DashboardController extends Controller
 
         // Mantenimientos en curso con detalles
         $mantenimientos_en_curso = Maintenance::with(['vehicle', 'responsibleTechnician'])
-            ->where('status', 'in_progress')
+            ->whereIn('status', ['en_reparacion', 'in_progress'])
             ->orderBy('start_date', 'asc')
             ->limit(10)
             ->get();
 
         // Próximos mantenimientos (programados)
         $proximos_mantenimientos = Maintenance::with('vehicle')
-            ->where('status', 'scheduled')
+            ->whereIn('status', ['recien_ingresado', 'scheduled'])
             ->where('scheduled_date', '>=', now())
             ->orderBy('scheduled_date', 'asc')
             ->limit(10)
@@ -68,19 +68,19 @@ class DashboardController extends Controller
 
         // Mantenimientos recientes completados
         $mantenimientos_recientes = Maintenance::with('vehicle')
-            ->where('status', 'completed')
+            ->whereIn('status', Maintenance::FINISHED_STATUSES)
             ->orderBy('end_date', 'desc')
             ->limit(5)
             ->get();
 
         // Vehículos que requieren atención (con mantenimientos vencidos o próximos)
         $vehiculos_atencion = Vehicle::whereHas('maintenances', function($query) {
-            $query->where('status', 'scheduled')
+            $query->whereIn('status', ['recien_ingresado', 'scheduled', 'en_reparacion', 'in_progress'])
                   ->where('scheduled_date', '<=', now()->addDays(7));
         })
         ->orWhere('status', 'maintenance')
         ->with(['maintenances' => function($query) {
-            $query->where('status', 'scheduled')
+            $query->whereIn('status', ['recien_ingresado', 'scheduled', 'en_reparacion', 'in_progress'])
                   ->where('scheduled_date', '<=', now()->addDays(7))
                   ->orderBy('scheduled_date', 'asc');
         }])
@@ -89,7 +89,7 @@ class DashboardController extends Controller
 
         // Top 5 vehículos por costo (últimos 6 meses)
         $top_vehiculos_costo = Vehicle::withSum(['maintenances' => function($query) {
-            $query->where('status', 'completed')
+            $query->whereIn('status', Maintenance::FINISHED_STATUSES)
                   ->where('end_date', '>=', now()->subMonths(6));
         }], 'total_cost')
         ->orderBy('maintenances_sum_total_cost', 'desc')
@@ -98,15 +98,15 @@ class DashboardController extends Controller
 
         // Estadísticas por tipo de mantenimiento
         $stats_por_tipo = [
-            'preventive' => Maintenance::where('status', 'completed')
+            'preventive' => Maintenance::whereIn('status', Maintenance::FINISHED_STATUSES)
                 ->where('type', 'preventive')
                 ->where('end_date', '>=', now()->subMonths(6))
                 ->sum('total_cost'),
-            'corrective' => Maintenance::where('status', 'completed')
+            'corrective' => Maintenance::whereIn('status', Maintenance::FINISHED_STATUSES)
                 ->where('type', 'corrective')
                 ->where('end_date', '>=', now()->subMonths(6))
                 ->sum('total_cost'),
-            'inspection' => Maintenance::where('status', 'completed')
+            'inspection' => Maintenance::whereIn('status', Maintenance::FINISHED_STATUSES)
                 ->where('type', 'inspection')
                 ->where('end_date', '>=', now()->subMonths(6))
                 ->sum('total_cost'),

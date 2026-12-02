@@ -10,10 +10,19 @@ return [
     ],
 
     'statuses' => [
-        'scheduled' => 'Programado',
-        'in_progress' => 'En progreso',
-        'completed' => 'Completado',
-        'pending_approval' => 'Pendiente de aprobación',
+        'recien_ingresado' => 'Recién ingresado',
+        'en_reparacion' => 'En reparación',
+        'terminado' => 'Terminado',
+        'scheduled' => 'Recién ingresado',
+        'in_progress' => 'En reparación',
+        'completed' => 'Terminado',
+        'pending_approval' => 'En reparación',
         'cancelled' => 'Cancelado',
+    ],
+
+    'priorities' => [
+        'alta' => 'Alta',
+        'media' => 'Media',
+        'baja' => 'Baja',
     ],
 ];

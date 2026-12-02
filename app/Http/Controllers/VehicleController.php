@@ -165,7 +165,7 @@ class VehicleController extends Controller
         ])->findOrFail($id);
 
         // Calcular estadísticas de gastos
-        $completedMaintenances = $vehicle->maintenances->where('status', 'completed');
+        $completedMaintenances = $vehicle->maintenances->whereIn('status', \App\Models\Maintenance::FINISHED_STATUSES);
         
         $stats = [
             'total_cost' => $completedMaintenances->sum('total_cost'),
@@ -182,7 +182,7 @@ class VehicleController extends Controller
 
         // Próximos mantenimientos (programados o en proceso)
         $upcomingMaintenances = $vehicle->maintenances()
-            ->whereIn('status', ['scheduled', 'in_progress'])
+            ->whereIn('status', \App\Models\Maintenance::OPEN_STATUSES)
             ->orderBy('scheduled_date', 'asc')
             ->limit(5)
             ->get();
@@ -203,9 +203,9 @@ class VehicleController extends Controller
             'maintenances.responsibleTechnician',
         ])->findOrFail($id);
 
-        $completed = $vehicle->maintenances->where('status', 'completed');
+        $completed = $vehicle->maintenances->whereIn('status', \App\Models\Maintenance::FINISHED_STATUSES);
         $lastMaintenance = $completed->first();
-        $nextMaintenance = $vehicle->maintenances->whereIn('status', ['scheduled', 'in_progress'])->sortBy('scheduled_date')->first();
+        $nextMaintenance = $vehicle->maintenances->whereIn('status', \App\Models\Maintenance::OPEN_STATUSES)->sortBy('scheduled_date')->first();
 
         // Último cambio de neumáticos y última alineación/balanceo (por descripción)
         $lastTireChange = $completed->first(function ($m) {

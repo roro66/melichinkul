@@ -22,6 +22,10 @@ class MaintenanceWorkLogTest extends TestCase
             $table->string('status', 32)->default('scheduled');
             $table->text('work_description')->nullable();
             $table->unsignedBigInteger('responsible_technician_id')->nullable();
+            $table->unsignedBigInteger('parts_cost')->default(0);
+            $table->unsignedBigInteger('labor_cost')->default(0);
+            $table->unsignedBigInteger('total_cost')->default(0);
+            $table->decimal('hours_worked', 8, 2)->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
@@ -57,7 +61,11 @@ class MaintenanceWorkLogTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('maintenance_id');
             $table->unsignedBigInteger('user_id')->nullable();
-            $table->string('situation', 32);
+            $table->string('situation', 32)->nullable();
+            $table->decimal('hours', 8, 2)->default(0);
+            $table->unsignedInteger('hourly_rate')->default(0);
+            $table->unsignedInteger('external_cost')->default(0);
+            $table->string('kind', 16)->default('tarea');
             $table->text('body');
             $table->unsignedBigInteger('spare_part_id')->nullable();
             $table->string('part_note')->nullable();
@@ -146,6 +154,25 @@ class MaintenanceWorkLogTest extends TestCase
         $this->assertSame('Mecánico de apoyo', $line->fresh()->authorName());
     }
 
+    public function test_la_mano_de_obra_sale_de_las_horas_por_la_tarifa_de_cada_tarea(): void
+    {
+        $maintenance = Maintenance::create([
+            'type' => 'corrective',
+            'status' => 'en_reparacion',
+        ]);
+
+        $this->line($maintenance, null, 'Cambié la bomba.', now(), 2, 10000, 5000);
+        $this->line($maintenance, null, 'Ajusté el soporte.', now(), 1.5, 12000, 0);
+
+        $maintenance->syncCalculatedCosts();
+        $maintenance->refresh();
+
+        $this->assertSame(38000, (int) $maintenance->labor_cost);
+        $this->assertSame(5000, (int) $maintenance->parts_cost);
+        $this->assertSame(43000, (int) $maintenance->total_cost);
+        $this->assertEquals(3.5, (float) $maintenance->hours_worked);
+    }
+
     private function user(string $name): User
     {
         return User::create([
@@ -157,12 +184,16 @@ class MaintenanceWorkLogTest extends TestCase
         ]);
     }
 
-    private function line(Maintenance $maintenance, string $situation, string $body, $at): MaintenanceWorkLog
+    private function line(Maintenance $maintenance, ?string $situation, string $body, $at, float $hours = 0, int $rate = 0, int $external = 0): MaintenanceWorkLog
     {
         return MaintenanceWorkLog::create([
             'maintenance_id' => $maintenance->id,
             'situation' => $situation,
             'body' => $body,
+            'hours' => $hours,
+            'hourly_rate' => $rate,
+            'external_cost' => $external,
+            'kind' => 'tarea',
             'created_at' => $at,
         ]);
     }

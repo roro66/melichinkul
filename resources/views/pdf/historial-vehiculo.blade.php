@@ -45,7 +45,7 @@
         </tbody>
     </table>
     @if($maintenances->isNotEmpty())
-    <p style="margin-top: 12px;"><strong>Total completados (costo):</strong> ${{ number_format($maintenances->where('status', 'completed')->sum('total_cost'), 0, ',', '.') }}</p>
+    <p style="margin-top: 12px;"><strong>Total terminados (costo):</strong> ${{ number_format($maintenances->whereIn('status', ['terminado', 'completed'])->sum('total_cost'), 0, ',', '.') }}</p>
     @endif
     <div class="footer">{{ config('app.name') }} — Documento generado el {{ now()->format('d/m/Y H:i') }}</div>
 </body>

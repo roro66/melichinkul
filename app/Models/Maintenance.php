@@ -16,9 +16,35 @@ class Maintenance extends Model
 {
     use SoftDeletes;
 
+    public const PRIORITIES = [
+        'alta' => 'Alta',
+        'media' => 'Media',
+        'baja' => 'Baja',
+    ];
+
+    public const OPEN_STATUSES = [
+        'recien_ingresado',
+        'en_reparacion',
+        'scheduled',
+        'in_progress',
+        'pending_approval',
+    ];
+
+    public const FINISHED_STATUSES = [
+        'terminado',
+        'completed',
+    ];
+
+    public const CLOSED_STATUSES = [
+        'terminado',
+        'completed',
+        'cancelled',
+    ];
+
     protected $fillable = [
         'vehicle_id',
         'type',
+        'priority',
         'status',
         'scheduled_date',
         'start_date',
@@ -41,6 +67,10 @@ class Maintenance extends Model
         'evidence_photo_path',
         'approved_by_id',
         'approved_at',
+        'closed_at',
+        'closed_by',
+        'reopened_at',
+        'reopen_reason',
     ];
 
     protected function casts(): array
@@ -50,6 +80,8 @@ class Maintenance extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'approved_at' => 'datetime',
+            'closed_at' => 'datetime',
+            'reopened_at' => 'datetime',
             'mileage_at_maintenance' => 'decimal:2',
             'hours_at_maintenance' => 'decimal:2',
             'hours_worked' => 'decimal:2',
@@ -140,7 +172,7 @@ class Maintenance extends Model
     /** @param  list<int>  $userIds */
     public function notifyNewSupportTechnicians(array $userIds): void
     {
-        if ($userIds === [] || in_array($this->status, ['completed', 'cancelled'], true)) {
+        if ($userIds === [] || $this->isClosed()) {
             return;
         }
 
@@ -188,6 +220,74 @@ class Maintenance extends Model
     public function checklistCompletions(): HasMany
     {
         return $this->hasMany(MaintenanceChecklistCompletion::class);
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(MaintenanceAttachment::class)->orderBy('id');
+    }
+
+    public function closedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    public function priorityLabel(): string
+    {
+        return self::PRIORITIES[$this->priority] ?? 'Media';
+    }
+
+    public function isClosed(): bool
+    {
+        return in_array($this->status, self::CLOSED_STATUSES, true);
+    }
+
+    public function statusColorClasses(): string
+    {
+        return match ($this->status) {
+            'terminado', 'completed' => 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300',
+            'en_reparacion', 'in_progress' => 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300',
+            'pending_approval' => 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300',
+            'cancelled' => 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300',
+            default => 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300',
+        };
+    }
+
+    public function priorityColorClasses(): string
+    {
+        return match ($this->priority) {
+            'alta' => 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300',
+            'baja' => 'bg-sky-100 dark:bg-sky-900/30 text-sky-800 dark:text-sky-300',
+            default => 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300',
+        };
+    }
+
+    public function syncCalculatedCosts(): void
+    {
+        if (! Schema::hasColumn('maintenance_work_logs', 'hours')) {
+            return;
+        }
+
+        $labor = 0;
+        $external = 0;
+        $hours = 0.0;
+        foreach ($this->workLogs()->get() as $log) {
+            $hours += (float) $log->hours;
+            $labor += $log->laborAmount();
+            $external += (int) $log->external_cost;
+        }
+
+        $purchase = 0;
+        if (Schema::hasTable('maintenance_purchase_items')) {
+            $purchase = (int) $this->purchaseItems()->sum('line_total');
+        }
+
+        $this->forceFill([
+            'hours_worked' => $hours,
+            'labor_cost' => $labor,
+            'parts_cost' => $external + $purchase,
+            'total_cost' => $labor + $external + $purchase,
+        ])->save();
     }
 
     public function workLogs(): HasMany
