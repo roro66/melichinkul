@@ -142,47 +142,141 @@
             @endif
         </div>
 
-        <!-- Repuestos utilizados -->
-        <div>
-            <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Repuestos utilizados</h3>
-            @if($maintenance->maintenanceSpareParts->isEmpty())
+        <div class="space-y-4">
+            <div>
+                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Repuestos</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Los de bodega descuentan stock al cerrar. Los comprados quedan con proveedor, documento y comprobante.</p>
+            </div>
+
+            @php
+                $purchasedParts = $maintenance->relationLoaded('purchaseItems') ? $maintenance->purchaseItems : collect();
+            @endphp
+            @if($maintenance->maintenanceSpareParts->isEmpty() && $purchasedParts->isEmpty())
                 <p class="text-sm text-gray-500 dark:text-gray-400">Aún no se han agregado repuestos.</p>
             @else
                 <ul class="border border-gray-200 dark:border-gray-600 rounded-lg divide-y divide-gray-200 dark:divide-gray-600">
                     @foreach($maintenance->maintenanceSpareParts as $pivot)
-                    <li class="flex items-center justify-between px-4 py-2 text-sm">
-                        <span class="text-gray-900 dark:text-white">{{ optional($pivot->sparePart)->code ?? '—' }} — {{ optional($pivot->sparePart)->description ?? '—' }} × {{ $pivot->quantity }}</span>
-                        <form action="{{ route('mantenimientos.registrar-trabajo.repuestos.remove', [$maintenance, $pivot->id]) }}" method="POST" class="inline" onsubmit="return confirm('¿Quitar este repuesto?');">
+                    <li class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                        <span class="text-gray-900 dark:text-white">Bodega · {{ optional($pivot->sparePart)->code ?? '—' }} — {{ optional($pivot->sparePart)->description ?? '—' }} × {{ $pivot->quantity }}</span>
+                        @if(! $maintenance->isClosed())
+                        <form action="{{ route('mantenimientos.registrar-trabajo.repuestos.remove', [$maintenance, $pivot->id]) }}" method="POST" class="inline" onsubmit="return confirm('¿Quitar este repuesto de bodega?');">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="text-red-600 dark:text-red-400 hover:underline text-xs">Quitar</button>
                         </form>
+                        @endif
+                    </li>
+                    @endforeach
+                    @foreach($purchasedParts as $item)
+                    <li class="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+                        <span class="text-gray-900 dark:text-white">
+                            Compra · {{ $item->product_name }} × {{ $item->quantity }}
+                            · ${{ number_format((int) $item->line_total, 0, ',', '.') }}
+                            · {{ $item->supplier_name }} · doc. {{ $item->document_number }}
+                            @if($item->document_image_path)
+                                · <a href="{{ Storage::url($item->document_image_path) }}" target="_blank" class="text-indigo-600 dark:text-indigo-400 hover:underline">Comprobante</a>
+                            @endif
+                        </span>
+                        @if(! $maintenance->isClosed())
+                        <form action="{{ route('mantenimientos.registrar-trabajo.compras.remove', [$maintenance, $item]) }}" method="POST" class="inline shrink-0" onsubmit="return confirm('¿Quitar este repuesto comprado?');">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="text-red-600 dark:text-red-400 hover:underline text-xs">Quitar</button>
+                        </form>
+                        @endif
                     </li>
                     @endforeach
                 </ul>
             @endif
-            @if($spareParts->isNotEmpty())
-            <form action="{{ route('mantenimientos.registrar-trabajo.repuestos.add', $maintenance) }}" method="POST" class="mt-3 flex flex-wrap items-end gap-3">
+
+            @if(! $maintenance->isClosed())
+            <form action="{{ route('mantenimientos.registrar-trabajo.repuestos.add', $maintenance) }}" method="POST" class="space-y-3 border border-gray-200 dark:border-gray-600 rounded-lg p-4">
                 @csrf
-                <div class="min-w-[200px]">
-                    <label for="spare_part_id" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Agregar repuesto</label>
-                    <select name="spare_part_id" id="spare_part_id" required class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
-                        <option value="">Seleccionar</option>
-                        @foreach($spareParts as $sp)
-                        <option value="{{ $sp->id }}">{{ $sp->code }} — {{ $sp->description }}</option>
-                        @endforeach
-                    </select>
+                <h4 class="text-sm font-medium text-gray-800 dark:text-gray-200">Tomado de bodega</h4>
+                @if($spareParts->isNotEmpty())
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="min-w-[220px] flex-1">
+                        <label for="spare_part_id" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Repuesto</label>
+                        <select name="spare_part_id" id="spare_part_id" required class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                            <option value="">Seleccionar</option>
+                            @foreach($spareParts as $sp)
+                            <option value="{{ $sp->id }}">{{ $sp->code }} — {{ $sp->description }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="w-24">
+                        <label for="quantity" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Cantidad</label>
+                        <input type="number" name="quantity" id="quantity" value="1" min="1" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                    </div>
+                    <button type="submit" class="px-3 py-2 bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 rounded-lg text-sm font-medium text-gray-800 dark:text-gray-200">
+                        <i class="fas fa-plus mr-1"></i> Agregar de bodega
+                    </button>
                 </div>
-                <div class="w-24">
-                    <label for="quantity" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Cantidad</label>
-                    <input type="number" name="quantity" id="quantity" value="1" min="1" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
+                @else
+                <p class="text-xs text-gray-500 dark:text-gray-400">No hay repuestos activos en bodega. El administrador tiene que cargarlos en Repuestos.</p>
+                @endif
+            </form>
+
+            <form action="{{ route('mantenimientos.registrar-trabajo.compras.add', $maintenance) }}" method="POST" enctype="multipart/form-data" class="space-y-3 border border-gray-200 dark:border-gray-600 rounded-lg p-4">
+                @csrf
+                <h4 class="text-sm font-medium text-gray-800 dark:text-gray-200">Comprado para esta reparación</h4>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    @if($spareParts->isNotEmpty())
+                    <div>
+                        <label for="purchase_spare_part_id" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Repuesto de bodega, si corresponde</label>
+                        <select name="spare_part_id" id="purchase_spare_part_id" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                            <option value="">No está en bodega</option>
+                            @foreach($spareParts as $sp)
+                            <option value="{{ $sp->id }}" @selected((string) old('spare_part_id') === (string) $sp->id)>{{ $sp->code }} — {{ $sp->description }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @endif
+                    <div>
+                        <label for="product_name" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Nombre, si no está en bodega</label>
+                        <input type="text" name="product_name" id="product_name" value="{{ old('product_name') }}" maxlength="255" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                        @error('product_name')
+                            <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div>
+                        <label for="supplier_name" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Proveedor</label>
+                        <input type="text" name="supplier_name" id="supplier_name" value="{{ old('supplier_name') }}" required maxlength="255" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                        @error('supplier_name')
+                            <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div>
+                        <label for="document_number" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">N° de boleta o factura</label>
+                        <input type="text" name="document_number" id="document_number" value="{{ old('document_number') }}" required maxlength="255" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                        @error('document_number')
+                            <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div>
+                        <label for="unit_price" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Precio unitario ($)</label>
+                        <input type="number" name="unit_price" id="unit_price" value="{{ old('unit_price') }}" required min="0" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                        @error('unit_price')
+                            <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div>
+                        <label for="purchase_quantity" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Cantidad</label>
+                        <input type="number" name="quantity" id="purchase_quantity" value="{{ old('quantity', 1) }}" required min="1" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white">
+                    </div>
                 </div>
-                <button type="submit" class="px-3 py-2 bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 rounded-lg text-sm font-medium text-gray-800 dark:text-gray-200">
-                    <i class="fas fa-plus mr-1"></i> Agregar
+                <div>
+                    <label for="document_image" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Comprobante</label>
+                    <input type="file" name="document_image" id="document_image" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-sm text-gray-600 dark:text-gray-400">
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">PDF, JPG o PNG. Máx. 10 MB.</p>
+                    @error('document_image')
+                        <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                    @enderror
+                </div>
+                <button type="submit" class="inline-flex items-center px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg">
+                    <i class="fas fa-plus mr-2"></i> Agregar compra
                 </button>
             </form>
-            @else
-            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">No hay repuestos activos en el sistema para agregar. Contacte al administrador.</p>
             @endif
         </div>
     </div>

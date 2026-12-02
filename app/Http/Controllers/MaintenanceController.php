@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\InventoryMovement;
 use App\Models\Maintenance;
 use App\Models\MaintenanceChecklistCompletion;
 use App\Models\MaintenanceChecklistItem;
+use App\Models\MaintenancePurchaseItem;
 use App\Models\MaintenanceSparePart;
 use App\Models\MaintenanceWorkLog;
 use App\Models\SparePart;
+use App\Models\Stock;
 use App\Models\User;
 use App\Models\WorkshopSetting;
 use App\Exports\MaintenancesExport;
@@ -16,6 +19,7 @@ use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -257,6 +261,9 @@ class MaintenanceController extends Controller
         }
         if (Schema::hasTable('maintenance_attachments')) {
             $workWith[] = 'attachments';
+        }
+        if (Schema::hasTable('maintenance_purchase_items')) {
+            $workWith[] = 'purchaseItems.sparePart';
         }
         $maintenance->load($workWith);
         $spareParts = SparePart::where('active', true)->orderBy('code')->get();
@@ -569,6 +576,145 @@ class MaintenanceController extends Controller
         return redirect()
             ->route('mantenimientos.registrar-trabajo', $maintenance)
             ->with('success', 'Repuesto quitado.');
+    }
+
+    public function addPurchasedPartTechnician(Request $request, Maintenance $maintenance)
+    {
+        $this->assertTechnicianCanRecordWork($request, $maintenance);
+
+        $validated = $request->validate([
+            'spare_part_id' => ['nullable', 'exists:spare_parts,id'],
+            'product_name' => ['nullable', 'string', 'max:255'],
+            'supplier_name' => ['required', 'string', 'max:255'],
+            'document_number' => ['required', 'string', 'max:255'],
+            'unit_price' => ['required', 'integer', 'min:0'],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'document_image' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+        ]);
+
+        $sparePartId = $validated['spare_part_id'] ?? null;
+        $sparePartId = $sparePartId !== null && $sparePartId !== '' ? (int) $sparePartId : null;
+        $productName = trim((string) ($validated['product_name'] ?? ''));
+        if ($productName === '' && $sparePartId) {
+            $part = SparePart::find($sparePartId);
+            $productName = trim((string) ($part?->description ?: $part?->code));
+        }
+        if ($productName === '') {
+            return redirect()->back()->withInput()->withErrors([
+                'product_name' => 'Elige un repuesto de bodega o escribe el nombre de lo comprado.',
+            ]);
+        }
+
+        $item = DB::transaction(function () use ($request, $maintenance, $validated, $sparePartId, $productName) {
+            $item = $maintenance->purchaseItems()->create([
+                'spare_part_id' => $sparePartId,
+                'product_name' => $productName,
+                'supplier_name' => trim($validated['supplier_name']),
+                'document_number' => trim($validated['document_number']),
+                'unit_price' => (int) $validated['unit_price'],
+                'quantity' => (int) $validated['quantity'],
+            ]);
+
+            if ($request->hasFile('document_image')) {
+                $item->update([
+                    'document_image_path' => $request->file('document_image')->store('maintenances/'.$maintenance->id.'/purchase-items', 'public'),
+                ]);
+            }
+
+            if ($sparePartId) {
+                $this->recordPurchaseStockUse($maintenance, $item);
+            }
+
+            return $item;
+        });
+
+        $maintenance->syncCalculatedCosts();
+
+        $this->audit->log(
+            'add_maintenance_purchase_item',
+            'Maintenance',
+            $maintenance->id,
+            'Repuesto comprado agregado en mantenimiento #'.$maintenance->id.': '.$item->product_name,
+            null,
+            [
+                'purchase_item_id' => $item->id,
+                'product_name' => $item->product_name,
+                'supplier_name' => $item->supplier_name,
+                'document_number' => $item->document_number,
+                'quantity' => (int) $item->quantity,
+                'line_total' => (int) $item->line_total,
+            ]
+        );
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', 'Repuesto comprado agregado.');
+    }
+
+    public function removePurchasedPartTechnician(Request $request, Maintenance $maintenance, MaintenancePurchaseItem $purchaseItem)
+    {
+        $this->assertTechnicianCanRecordWork($request, $maintenance);
+        abort_unless((int) $purchaseItem->maintenance_id === (int) $maintenance->id, 404);
+
+        DB::transaction(function () use ($purchaseItem) {
+            $this->reversePurchaseStockUse($purchaseItem);
+            if ($purchaseItem->document_image_path && Storage::disk('public')->exists($purchaseItem->document_image_path)) {
+                Storage::disk('public')->delete($purchaseItem->document_image_path);
+            }
+            $purchaseItem->delete();
+        });
+
+        $maintenance->syncCalculatedCosts();
+
+        $this->audit->log(
+            'remove_maintenance_purchase_item',
+            'Maintenance',
+            $maintenance->id,
+            'Repuesto comprado quitado del mantenimiento #'.$maintenance->id,
+            ['purchase_item_id' => $purchaseItem->id, 'product_name' => $purchaseItem->product_name],
+            null
+        );
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', 'Repuesto comprado quitado.');
+    }
+
+    private function recordPurchaseStockUse(Maintenance $maintenance, MaintenancePurchaseItem $item): void
+    {
+        $qty = -1 * (int) $item->quantity;
+        $stock = Stock::firstOrCreate(
+            ['spare_part_id' => $item->spare_part_id],
+            ['quantity' => 0, 'min_stock' => null, 'location' => null]
+        );
+        $stock->increment('quantity', $qty);
+
+        InventoryMovement::create([
+            'spare_part_id' => $item->spare_part_id,
+            'type' => InventoryMovement::TYPE_USE,
+            'quantity' => $qty,
+            'reference_type' => MaintenancePurchaseItem::class,
+            'reference_id' => $item->id,
+            'user_id' => auth()->id(),
+            'notes' => 'Uso registrado en mantenimiento #'.$maintenance->id,
+            'movement_date' => now()->toDateString(),
+        ]);
+    }
+
+    private function reversePurchaseStockUse(MaintenancePurchaseItem $item): void
+    {
+        $movements = InventoryMovement::where('reference_type', MaintenancePurchaseItem::class)
+            ->where('reference_id', $item->id)
+            ->get();
+
+        foreach ($movements as $movement) {
+            $stock = Stock::firstOrCreate(
+                ['spare_part_id' => $movement->spare_part_id],
+                ['quantity' => 0, 'min_stock' => null, 'location' => null]
+            );
+            $stock->increment('quantity', -1 * (int) $movement->quantity);
+            $movement->delete();
+        }
     }
 
     private function assertTechnicianCanRecordWork(Request $request, Maintenance $maintenance): void
