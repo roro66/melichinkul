@@ -11,6 +11,9 @@
         if ($hasWorkLogs) {
             $with[] = 'workLogs.user';
             $with[] = 'workLogs.sparePart';
+            if (\Illuminate\Support\Facades\Schema::hasTable('maintenance_work_log_files')) {
+                $with[] = 'workLogs.files';
+            }
             $with[] = 'latestWorkLog';
         }
         $hasSupportTechnicians = \Illuminate\Support\Facades\Schema::hasTable('maintenance_support_technicians');

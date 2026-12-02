@@ -4,6 +4,9 @@
 
 @php
     $purchasedParts = $maintenance->relationLoaded('purchaseItems') ? $maintenance->purchaseItems : collect();
+    $externalLogs = $maintenance->workLogs->filter(fn ($log) => $log->isExternal());
+    $canManageRecords = auth()->user()->hasAnyRole(['administrator', 'supervisor']);
+    $editingExternal = (int) session('editing_external');
     $field = 'w-full px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white';
 @endphp
 
@@ -87,10 +90,10 @@
                 <p class="text-xs text-amber-800 dark:text-amber-200">Quedan con fecha, hora y el nombre de quien escribe. No se editan ni se borran.</p>
             </div>
             <div class="max-h-36 overflow-y-auto rounded-md bg-white/70 dark:bg-gray-900/40">
-                @include('mantenimientos.partials.work-log', ['logs' => $maintenance->workLogs, 'showLabor' => auth()->user()->hasAnyRole(['administrator', 'supervisor'])])
+                @include('mantenimientos.partials.work-log', ['logs' => $maintenance->workLogs->reject(fn ($log) => $log->isExternal()), 'showLabor' => auth()->user()->hasAnyRole(['administrator', 'supervisor'])])
             </div>
             @if(! $maintenance->isClosed())
-            <form action="{{ route('mantenimientos.registrar-trabajo.lineas', $maintenance) }}" method="POST" enctype="multipart/form-data" class="space-y-2">
+            <form action="{{ route('mantenimientos.registrar-trabajo.lineas', $maintenance) }}" method="POST" class="space-y-2">
                 @csrf
                 <div>
                     <label for="log_body" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Tarea</label>
@@ -99,37 +102,15 @@
                         <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                     @enderror
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <div>
+                <div class="flex flex-wrap items-end gap-2">
+                    <div class="w-28">
                         <label for="hours" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Horas</label>
                         <input type="number" name="hours" id="hours" value="{{ old('hours', '0') }}" min="0" max="999" step="0.5" class="{{ $field }}">
                         @error('hours')
                             <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                         @enderror
                     </div>
-                    <div>
-                        <label for="external_part" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Pieza fuera del taller</label>
-                        <input type="text" name="external_part" id="external_part" value="{{ old('external_part') }}" maxlength="255" class="{{ $field }}" placeholder="Solo si salió">
-                    </div>
-                    <div>
-                        <label for="external_cost" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Costo ($)</label>
-                        <input type="text" inputmode="numeric" name="external_cost" id="external_cost" value="{{ old('external_cost') }}" class="{{ $field }} @error('external_cost') border-red-500 @enderror" placeholder="12.990">
-                        @error('external_cost')
-                            <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
-                        @enderror
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <label for="external_document" class="relative inline-flex items-center overflow-hidden px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg cursor-pointer">
-                        <input type="file" name="external_document" id="external_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-file-name="external_document_name">
-                        <i class="fas fa-paperclip mr-2"></i> Seleccionar boleta o factura
-                    </label>
-                    <span id="external_document_name" class="text-xs text-amber-900 dark:text-amber-100">Ningún archivo</span>
-                    <span class="text-xs text-amber-800 dark:text-amber-200">Obligatoria si hay pieza o costo. Máx. 10 MB.</span>
-                    @error('external_document')
-                        <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
-                    @enderror
-                    <button type="submit" class="ml-auto inline-flex items-center px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white text-sm font-medium rounded-lg">
+                    <button type="submit" class="inline-flex items-center px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white text-sm font-medium rounded-lg">
                         <i class="fas fa-plus mr-2"></i> Agregar tarea
                     </button>
                 </div>
@@ -138,6 +119,118 @@
         </section>
 
         <div class="grid grid-cols-1 gap-3">
+            <section class="rounded-lg border-2 border-orange-800 bg-orange-100 p-3 space-y-2">
+                <div>
+                    <h3 class="text-sm font-semibold text-orange-900">Mano de obra externa</h3>
+                    <p class="text-xs text-orange-800">Rectificado, especialista de la marca u otro trabajo fuera del taller. Cada línea queda fija. El administrador o el supervisor puede corregirla.</p>
+                </div>
+                @if($externalLogs->isEmpty())
+                    <p class="text-xs text-orange-800">Aún no hay trabajos externos.</p>
+                @else
+                    <ul class="max-h-40 overflow-y-auto rounded-md border border-orange-200 divide-y divide-orange-200 bg-white">
+                        @foreach($externalLogs as $log)
+                        <li class="px-2 py-2 text-xs space-y-1">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="text-gray-900">
+                                    <span class="font-medium">{{ $log->external_part }}</span>
+                                    · ${{ number_format((int) $log->external_cost, 0, ',', '.') }}
+                                    <span class="text-gray-500">· {{ $log->authorName() }} · {{ $log->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</span>
+                                </div>
+                                @if($canManageRecords)
+                                <form action="{{ route('mantenimientos.registrar-trabajo.externos.destroy', [$maintenance, $log]) }}" method="POST" class="shrink-0" onsubmit="return confirm('¿Eliminar esta línea de mano de obra externa?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="text-red-600 hover:underline">Eliminar</button>
+                                </form>
+                                @endif
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                @if($log->external_document_path)
+                                    <a href="{{ Storage::url($log->external_document_path) }}" target="_blank" class="text-orange-800 hover:underline">Imagen</a>
+                                @endif
+                                @foreach($log->relationLoaded('files') ? $log->files : [] as $image)
+                                    <span class="inline-flex items-center gap-1">
+                                        <a href="{{ Storage::url($image->path) }}" target="_blank" class="text-orange-800 hover:underline">{{ $image->original_name ?: 'Imagen' }}</a>
+                                        @if($canManageRecords)
+                                        <form action="{{ route('mantenimientos.registrar-trabajo.externos.archivos.destroy', [$maintenance, $log, $image]) }}" method="POST" onsubmit="return confirm('¿Borrar esta imagen?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="text-red-600 hover:underline">Quitar</button>
+                                        </form>
+                                        @endif
+                                    </span>
+                                @endforeach
+                            </div>
+                            @if($canManageRecords)
+                            <details @if($editingExternal === (int) $log->id) open @endif>
+                                <summary class="cursor-pointer text-orange-800">Editar</summary>
+                                <form action="{{ route('mantenimientos.registrar-trabajo.externos.update', [$maintenance, $log]) }}" method="POST" enctype="multipart/form-data" class="mt-1 space-y-2">
+                                    @csrf
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div>
+                                            <label class="block text-xs font-medium text-orange-900 mb-0.5" for="part_{{ $log->id }}">Pieza o trabajo</label>
+                                            <input type="text" name="part" id="part_{{ $log->id }}" maxlength="255" required value="{{ $editingExternal === (int) $log->id ? old('part', $log->external_part) : $log->external_part }}" class="{{ $field }}">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-medium text-orange-900 mb-0.5" for="cost_{{ $log->id }}">Costo ($)</label>
+                                            <input type="text" inputmode="numeric" name="cost" id="cost_{{ $log->id }}" value="{{ $editingExternal === (int) $log->id ? old('cost', $log->external_cost) : $log->external_cost }}" class="{{ $field }}" placeholder="12.990">
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <label for="images_{{ $log->id }}" class="relative inline-flex items-center overflow-hidden px-3 py-1.5 bg-orange-900 text-white text-sm font-medium rounded-lg cursor-pointer">
+                                            <input type="file" name="images[]" id="images_{{ $log->id }}" accept="image/jpeg,image/png,image/webp" multiple class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-file-name="images_name_{{ $log->id }}">
+                                            <i class="fas fa-paperclip mr-2"></i> Agregar imágenes
+                                        </label>
+                                        <span id="images_name_{{ $log->id }}" class="text-xs text-orange-800">Ningún archivo</span>
+                                        <button type="submit" class="ml-auto px-3 py-1.5 bg-orange-900 text-white text-sm font-medium rounded-lg">Guardar</button>
+                                    </div>
+                                </form>
+                            </details>
+                            @endif
+                        </li>
+                        @endforeach
+                    </ul>
+                @endif
+                @if(! $maintenance->isClosed())
+                <form action="{{ route('mantenimientos.registrar-trabajo.externos.store', $maintenance) }}" method="POST" enctype="multipart/form-data" class="space-y-2">
+                    @csrf
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                            <label for="job" class="block text-xs font-medium text-orange-900 mb-0.5">Pieza o trabajo</label>
+                            <input type="text" name="job" id="job" value="{{ old('job') }}" maxlength="255" required class="{{ $field }} @error('job') border-red-500 @enderror" placeholder="Rectificar discos de freno">
+                            @error('job')
+                                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div>
+                            <label for="job_cost" class="block text-xs font-medium text-orange-900 mb-0.5">Costo ($)</label>
+                            <input type="text" inputmode="numeric" name="job_cost" id="job_cost" value="{{ old('job_cost') }}" class="{{ $field }} @error('job_cost') border-red-500 @enderror" placeholder="12.990">
+                            @error('job_cost')
+                                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label for="job_images" class="relative inline-flex items-center overflow-hidden px-3 py-1.5 bg-orange-900 text-white text-sm font-medium rounded-lg cursor-pointer">
+                            <input type="file" name="job_images[]" id="job_images" accept="image/jpeg,image/png,image/webp" multiple class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-file-name="job_images_name">
+                            <i class="fas fa-paperclip mr-2"></i> Imágenes
+                        </label>
+                        <span id="job_images_name" class="text-xs text-orange-900">Ningún archivo</span>
+                        <span class="text-xs text-orange-800">Puedes elegir varias. JPG, PNG o WEBP. Máx. 10 MB cada una.</span>
+                        @error('job_images')
+                            <p class="text-xs text-red-600">{{ $message }}</p>
+                        @enderror
+                        @error('job_images.*')
+                            <p class="text-xs text-red-600">{{ $message }}</p>
+                        @enderror
+                        <button type="submit" class="ml-auto inline-flex items-center px-3 py-1.5 bg-orange-900 text-white text-sm font-medium rounded-lg">
+                            <i class="fas fa-plus mr-2"></i> Agregar línea
+                        </button>
+                    </div>
+                </form>
+                @endif
+            </section>
+
             <section class="rounded-lg border-2 border-emerald-500 dark:border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/20 p-3 space-y-2">
                 <div>
                     <h3 class="text-sm font-semibold text-emerald-900 dark:text-emerald-100">Repuestos de bodega</h3>
@@ -295,7 +388,8 @@
                 if (!target) {
                     return;
                 }
-                target.textContent = input.files && input.files[0] ? input.files[0].name : 'Ningún archivo';
+                var names = input.files ? Array.prototype.map.call(input.files, function (file) { return file.name; }) : [];
+                target.textContent = names.length ? names.join(', ') : 'Ningún archivo';
             });
         });
         @if($errors->any())

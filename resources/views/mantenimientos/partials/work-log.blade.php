@@ -19,14 +19,22 @@
                 @endif
             </div>
             <p class="mt-1 text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $log->body }}</p>
-            @if($log->external_part || (int) $log->external_cost > 0)
+            @if(! $log->isExternal() && ($log->external_part || (int) $log->external_cost > 0))
             <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
                 Fuera del taller: {{ $log->external_part ?: 'pieza' }}
                 @if((int) $log->external_cost > 0)
                     · ${{ number_format((int) $log->external_cost, 0, ',', '.') }}
                 @endif
                 @if($log->external_document_path)
-                    · <a href="{{ Storage::url($log->external_document_path) }}" target="_blank" class="text-indigo-600 dark:text-indigo-400 hover:underline">Boleta o factura</a>
+                    · <a href="{{ Storage::url($log->external_document_path) }}" target="_blank" class="text-indigo-600 dark:text-indigo-400 hover:underline">Imagen</a>
+                @endif
+            </p>
+            @endif
+            @if($log->isExternal())
+            <p class="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                Mano de obra externa: {{ $log->external_part ?: $log->body }}
+                @if((int) $log->external_cost > 0)
+                    · ${{ number_format((int) $log->external_cost, 0, ',', '.') }}
                 @endif
             </p>
             @endif

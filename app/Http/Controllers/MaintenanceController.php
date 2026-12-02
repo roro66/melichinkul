@@ -8,13 +8,16 @@ use App\Models\MaintenanceChecklistCompletion;
 use App\Models\MaintenanceChecklistItem;
 use App\Models\MaintenancePurchaseItem;
 use App\Models\MaintenanceSparePart;
+use App\Models\MaintenanceAttachment;
 use App\Models\MaintenanceWorkLog;
+use App\Models\MaintenanceWorkLogFile;
 use App\Models\SparePart;
 use App\Models\Stock;
 use App\Models\User;
 use App\Models\WorkshopSetting;
 use App\Exports\MaintenancesExport;
 use App\Services\AuditService;
+use App\Services\ExternalWorkService;
 use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Http\Request;
@@ -22,7 +25,6 @@ use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Validator;
 
 class MaintenanceController extends Controller
 {
@@ -263,6 +265,9 @@ class MaintenanceController extends Controller
             'workLogs.user',
             'workLogs.sparePart',
         ];
+        if (Schema::hasTable('maintenance_work_log_files')) {
+            $workWith[] = 'workLogs.files';
+        }
         if (Schema::hasTable('maintenance_support_technicians')) {
             $workWith[] = 'supportTechnicians';
         }
@@ -346,39 +351,15 @@ class MaintenanceController extends Controller
     {
         $this->assertTechnicianCanRecordWork($request, $maintenance);
 
-        $validator = Validator::make($request->all(), [
+        $validated = $request->validate([
             'body' => ['required', 'string', 'max:5000'],
             'hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
-            'external_part' => ['nullable', 'string', 'max:255'],
-            'external_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ], [
             'body.required' => 'Escribe la tarea.',
             'hours.numeric' => 'Las horas deben ser un número.',
             'hours.min' => 'Las horas no pueden ser negativas.',
             'hours.max' => 'Las horas no pueden pasar de 999.',
-            'external_document.mimes' => 'La boleta o factura debe ser PDF, JPG, PNG o WEBP.',
-            'external_document.max' => 'La boleta o factura no puede pesar más de 10 MB.',
-            'external_document.uploaded' => 'No se pudo subir la boleta o factura. Prueba con un archivo de hasta 10 MB.',
         ]);
-        $externalCost = $this->parseChileanAmount($request->input('external_cost'));
-        $validator->after(function ($validator) use ($externalCost) {
-            if ($externalCost === null) {
-                $validator->errors()->add('external_cost', 'El costo debe ser un número. Ejemplo: 12990 o 12.990.');
-            }
-        });
-        $validated = $validator->validate();
-
-        $externalPart = trim((string) ($validated['external_part'] ?? ''));
-        if (($externalPart !== '' || $externalCost > 0) && ! $request->hasFile('external_document')) {
-            return redirect()->back()->withInput()->withErrors([
-                'external_document' => 'Adjunta la boleta o factura de la reparación fuera del taller.',
-            ]);
-        }
-
-        $documentPath = null;
-        if ($request->hasFile('external_document')) {
-            $documentPath = $request->file('external_document')->store('maintenances/'.$maintenance->id.'/externos', 'public');
-        }
 
         $log = MaintenanceWorkLog::create([
             'maintenance_id' => $maintenance->id,
@@ -387,9 +368,9 @@ class MaintenanceController extends Controller
             'body' => trim($validated['body']),
             'hours' => $validated['hours'] ?? 0,
             'hourly_rate' => WorkshopSetting::hourlyRate(),
-            'external_part' => $externalPart !== '' ? $externalPart : null,
-            'external_cost' => $externalCost,
-            'external_document_path' => $documentPath,
+            'external_part' => null,
+            'external_cost' => 0,
+            'external_document_path' => null,
             'kind' => 'tarea',
             'created_at' => now(),
         ]);
@@ -414,6 +395,140 @@ class MaintenanceController extends Controller
         return redirect()
             ->route('mantenimientos.registrar-trabajo', $maintenance)
             ->with('success', 'Tarea agregada. No se puede editar ni borrar.');
+    }
+
+    public function storeExternalWork(Request $request, Maintenance $maintenance, ExternalWorkService $externalWork)
+    {
+        $this->assertTechnicianCanRecordWork($request, $maintenance);
+
+        $validated = $request->validate([
+            'job' => ['required', 'string', 'max:255'],
+            'job_images' => ['required', 'array', 'min:1', 'max:8'],
+            'job_images.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], [
+            'job.required' => 'Escribe la pieza o el trabajo externo.',
+            'job_images.required' => 'Adjunta al menos una imagen.',
+            'job_images.min' => 'Adjunta al menos una imagen.',
+            'job_images.max' => 'Puedes adjuntar hasta 8 imágenes por línea.',
+            'job_images.*.mimes' => 'La imagen debe ser JPG, PNG o WEBP.',
+            'job_images.*.max' => 'Cada imagen puede pesar hasta 10 MB.',
+        ]);
+        $cost = $this->parseChileanAmount($request->input('job_cost'));
+        if ($cost === null) {
+            return redirect()->back()->withInput()->withErrors([
+                'job_cost' => 'El costo debe ser un número. Ejemplo: 12990 o 12.990.',
+            ]);
+        }
+
+        $log = $externalWork->add(
+            $maintenance,
+            $request->user(),
+            $validated['job'],
+            $cost,
+            $request->file('job_images', [])
+        );
+
+        $this->audit->log(
+            'append_external_work',
+            'Maintenance',
+            $maintenance->id,
+            'Mano de obra externa agregada en mantenimiento #'.$maintenance->id,
+            null,
+            ['work_log_id' => $log->id, 'external_part' => $log->external_part, 'external_cost' => $log->external_cost]
+        );
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', 'Línea de mano de obra externa agregada.');
+    }
+
+    public function updateExternalWork(Request $request, Maintenance $maintenance, MaintenanceWorkLog $log, ExternalWorkService $externalWork)
+    {
+        $this->assertCanManageRecords($request);
+        $this->assertExternalLine($maintenance, $log);
+
+        $validated = $request->validate([
+            'part' => ['required', 'string', 'max:255'],
+            'images' => ['nullable', 'array', 'max:8'],
+            'images.*' => ['file', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], [
+            'part.required' => 'Escribe la pieza o el trabajo externo.',
+            'images.max' => 'Puedes adjuntar hasta 8 imágenes por vez.',
+            'images.*.mimes' => 'La imagen debe ser JPG, PNG o WEBP.',
+            'images.*.max' => 'Cada imagen puede pesar hasta 10 MB.',
+        ]);
+        $cost = $this->parseChileanAmount($request->input('cost'));
+        if ($cost === null) {
+            return redirect()->back()->withInput()->with('editing_external', $log->id)->withErrors([
+                'cost' => 'El costo debe ser un número. Ejemplo: 12990 o 12.990.',
+            ]);
+        }
+
+        $externalWork->update($log, $validated['part'], $cost, $request->file('images', []) ?? []);
+        $this->audit->log(
+            'update_external_work',
+            'Maintenance',
+            $maintenance->id,
+            'Mano de obra externa actualizada en mantenimiento #'.$maintenance->id,
+            null,
+            ['work_log_id' => $log->id, 'external_part' => $validated['part'], 'external_cost' => $cost]
+        );
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', 'Línea de mano de obra externa actualizada.');
+    }
+
+    public function destroyExternalWork(Request $request, Maintenance $maintenance, MaintenanceWorkLog $log, ExternalWorkService $externalWork)
+    {
+        $this->assertCanManageRecords($request);
+        $this->assertExternalLine($maintenance, $log);
+        $externalWork->delete($log);
+        $this->audit->log(
+            'delete_external_work',
+            'Maintenance',
+            $maintenance->id,
+            'Mano de obra externa eliminada en mantenimiento #'.$maintenance->id,
+            null,
+            ['work_log_id' => $log->id]
+        );
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', 'Línea de mano de obra externa eliminada.');
+    }
+
+    public function destroyExternalImage(Request $request, Maintenance $maintenance, MaintenanceWorkLog $log, MaintenanceWorkLogFile $file, ExternalWorkService $externalWork)
+    {
+        $this->assertCanManageRecords($request);
+        $this->assertExternalLine($maintenance, $log);
+        if ((int) $file->maintenance_work_log_id !== (int) $log->id) {
+            abort(404);
+        }
+        $externalWork->deleteImage($file);
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', 'Imagen eliminada.');
+    }
+
+    public function destroyAttachment(Request $request, Maintenance $maintenance, MaintenanceAttachment $attachment, ExternalWorkService $externalWork)
+    {
+        $this->assertCanManageRecords($request);
+        if ((int) $attachment->maintenance_id !== (int) $maintenance->id) {
+            abort(404);
+        }
+        $externalWork->deleteAttachment($attachment);
+        $this->audit->log(
+            'delete_maintenance_attachment',
+            'Maintenance',
+            $maintenance->id,
+            'Archivo del problema eliminado en mantenimiento #'.$maintenance->id,
+            null,
+            ['attachment_id' => $attachment->id]
+        );
+
+        return redirect()->back()->with('success', 'Archivo eliminado.');
     }
 
     public function updateStatus(Request $request, Maintenance $maintenance)
@@ -775,6 +890,20 @@ class MaintenanceController extends Controller
             );
             $stock->increment('quantity', -1 * (int) $movement->quantity);
             $movement->delete();
+        }
+    }
+
+    private function assertCanManageRecords(Request $request): void
+    {
+        if (! $request->user()->hasAnyRole(['administrator', 'supervisor'])) {
+            abort(403, 'Solo un administrador o un supervisor puede modificar este registro.');
+        }
+    }
+
+    private function assertExternalLine(Maintenance $maintenance, MaintenanceWorkLog $log): void
+    {
+        if ((int) $log->maintenance_id !== (int) $maintenance->id || ! $log->isExternal()) {
+            abort(404);
         }
     }
 

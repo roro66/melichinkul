@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MaintenanceWorkLog extends Model
 {
@@ -59,6 +60,16 @@ class MaintenanceWorkLog extends Model
     public function isReopen(): bool
     {
         return $this->kind === 'reapertura';
+    }
+
+    public function isExternal(): bool
+    {
+        return $this->kind === 'externo';
+    }
+
+    public function files(): HasMany
+    {
+        return $this->hasMany(MaintenanceWorkLogFile::class)->orderBy('id');
     }
 
     public function maintenance(): BelongsTo
