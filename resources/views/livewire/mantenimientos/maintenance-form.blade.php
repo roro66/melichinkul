@@ -1,5 +1,10 @@
 <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
     <form wire:submit="save" class="space-y-6">
+        @if($prefillNotice)
+        <div class="p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-sm text-gray-800 dark:text-gray-200">
+            {{ $prefillNotice }}
+        </div>
+        @endif
         @if(!$maintenance && $templates->isNotEmpty())
         <div class="p-4 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800">
             <label for="template_id" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Usar plantilla</label>

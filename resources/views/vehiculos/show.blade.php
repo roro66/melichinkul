@@ -525,6 +525,11 @@
                                             @endif
                                         </td>
                                         <td class="px-6 py-4 text-right">
+                                            @if($alert->isOverdueMaintenance())
+                                                @can('maintenances.create')
+                                                    <a href="{{ route('mantenimientos.create', ['from_alert' => $alert->id]) }}" class="text-indigo-600 dark:text-indigo-400 hover:underline mr-3" title="Crear un mantenimiento con los datos de este">Crear mantenimiento</a>
+                                                @endcan
+                                            @endif
                                             @if($alert->isLicenseAlert())
                                                 @php $licenseDriverId = $alert->metadata['driver_id'] ?? null; @endphp
                                                 @if($licenseDriverId)

@@ -15,6 +15,7 @@ use App\Notifications\MaintenanceAssignedToTechnicianNotification;
 use App\Notifications\MaintenanceCreatedSupervisorNotification;
 use App\Notifications\MaintenancePendingApprovalNotification;
 use App\Services\AuditService;
+use App\Support\OverdueMaintenancePrefill;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -54,6 +55,8 @@ new class extends Component
     public $observations = "";
 
     public string $createdByName = "";
+
+    public string $prefillNotice = "";
     public $evidence_invoice = null;
     public $evidence_photo = null;
     public array $purchaseItems = [];
@@ -148,7 +151,7 @@ new class extends Component
         "evidence_photo.max" => "La foto no debe superar 10 MB.",
     ];
 
-    public function mount($id = null, $vehicleId = null)
+    public function mount($id = null, $vehicleId = null, $fromAlert = null)
     {
         if ($id) {
             $maintenance = Maintenance::findOrFail($id);
@@ -203,12 +206,35 @@ new class extends Component
         if (! $this->maintenanceId) {
             $this->createdByName = auth()->user()?->displayName() ?: "No registrado";
             $this->scheduled_date = now()->toDateString();
+            if ($fromAlert) {
+                $this->applyOverdueAlertPrefill((int) $fromAlert);
+            }
         }
         if (empty($this->purchaseItems)) {
             $this->addPurchaseItemRow();
         } else {
             $this->recalculatePartsCostFromItems();
         }
+    }
+
+    private function applyOverdueAlertPrefill(int $alertId): void
+    {
+        $draft = OverdueMaintenancePrefill::forAlert($alertId);
+        if ($draft === null) {
+            return;
+        }
+
+        $this->vehicle_id = $draft["vehicle_id"];
+        $this->type = $draft["type"];
+        $this->priority = $draft["priority"];
+        $this->entry_reason = $draft["entry_reason"];
+        $this->work_description = $draft["work_description"];
+        $this->workshop_supplier = $draft["workshop_supplier"];
+        $this->responsible_technician_id = $draft["responsible_technician_id"];
+        $this->support_technician_ids = $draft["support_technician_ids"];
+        $this->assigned_driver_id = $draft["assigned_driver_id"];
+        $this->observations = $draft["observations"];
+        $this->prefillNotice = $draft["notice"];
     }
 
     public function updatedTemplateId()

@@ -84,6 +84,11 @@ class Alert extends Model
         return in_array($this->type, VehicleCirculationAlertService::TYPES, true);
     }
 
+    public function isOverdueMaintenance(): bool
+    {
+        return $this->type === 'mantenimiento_vencido';
+    }
+
     public function usesWeekSnooze(): bool
     {
         return $this->isLicenseAlert() || $this->isCirculationAlert();

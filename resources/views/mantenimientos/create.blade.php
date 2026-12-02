@@ -9,6 +9,9 @@
         <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">Registrar un nuevo mantenimiento</p>
     </div>
 
-    @livewire('mantenimientos.maintenance-form', ['vehicleId' => request('vehicle_id')])
+    @livewire('mantenimientos.maintenance-form', [
+        'vehicleId' => request('vehicle_id'),
+        'fromAlert' => request('from_alert'),
+    ])
 </div>
 @endsection
