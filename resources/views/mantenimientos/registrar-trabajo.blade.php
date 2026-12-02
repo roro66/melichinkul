@@ -23,6 +23,16 @@
     @if(session('error'))
     <div class="rounded-lg bg-red-50 dark:bg-red-900/20 p-4 text-red-800 dark:text-red-200 text-sm">{{ session('error') }}</div>
     @endif
+    @if($errors->any())
+    <div class="rounded-lg bg-red-50 dark:bg-red-900/20 p-4 text-red-800 dark:text-red-200 text-sm">
+        <p class="font-medium">No se guardó. Revisa esto:</p>
+        <ul class="mt-1 list-disc pl-5">
+            @foreach($errors->all() as $error)
+            <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </div>
+    @endif
 
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6 space-y-6">
         <div class="rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-4 space-y-3">
@@ -127,12 +137,21 @@
                     </div>
                     <div>
                         <label for="external_cost" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Costo de esa reparación ($)</label>
-                        <input type="number" name="external_cost" id="external_cost" value="{{ old('external_cost') }}" min="0" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                        <input type="text" inputmode="numeric" name="external_cost" id="external_cost" value="{{ old('external_cost') }}" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white @error('external_cost') border-red-500 @enderror" placeholder="Ej. 12990 o 12.990">
+                        @error('external_cost')
+                            <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
                     </div>
                 </div>
                 <div>
                     <label for="external_document" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Boleta o factura</label>
-                    <input type="file" name="external_document" id="external_document" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-sm text-gray-600 dark:text-gray-400">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <input type="file" name="external_document" id="external_document" accept=".pdf,.jpg,.jpeg,.png,.webp" class="sr-only" data-file-name="external_document_name">
+                        <label for="external_document" class="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg cursor-pointer">
+                            <i class="fas fa-paperclip mr-2"></i> Seleccionar boleta o factura
+                        </label>
+                        <span id="external_document_name" class="text-sm text-gray-600 dark:text-gray-300">Ningún archivo seleccionado</span>
+                    </div>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Obligatoria si indicas pieza o costo. Máx. 10 MB.</p>
                     @error('external_document')
                         <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
@@ -145,7 +164,7 @@
             @endif
         </div>
 
-        <div class="space-y-4">
+        <div class="space-y-4 border border-gray-200 dark:border-gray-600 rounded-lg p-4">
             <div>
                 <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Repuestos</h3>
                 <p class="text-xs text-gray-500 dark:text-gray-400">Los de bodega descuentan stock al cerrar. Los comprados quedan con proveedor, documento y comprobante.</p>
@@ -270,8 +289,14 @@
                 </div>
                 <div>
                     <label for="document_image" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Comprobante</label>
-                    <input type="file" name="document_image" id="document_image" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-sm text-gray-600 dark:text-gray-400">
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">PDF, JPG o PNG. Máx. 10 MB.</p>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <input type="file" name="document_image" id="document_image" accept=".pdf,.jpg,.jpeg,.png,.webp" class="sr-only" data-file-name="document_image_name">
+                        <label for="document_image" class="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg cursor-pointer">
+                            <i class="fas fa-paperclip mr-2"></i> Seleccionar comprobante
+                        </label>
+                        <span id="document_image_name" class="text-sm text-gray-600 dark:text-gray-300">Ningún archivo seleccionado</span>
+                    </div>
+                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">PDF, JPG, PNG o WEBP. Máx. 10 MB.</p>
                     @error('document_image')
                         <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
                     @enderror
@@ -289,4 +314,24 @@
         </div>
     </div>
 </div>
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('[data-file-name]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                var target = document.getElementById(input.getAttribute('data-file-name'));
+                if (!target) {
+                    return;
+                }
+                target.textContent = input.files && input.files[0] ? input.files[0].name : 'Ningún archivo seleccionado';
+            });
+        });
+        @if($errors->any())
+        if (typeof swalError === 'function') {
+            swalError(@json($errors->first()));
+        }
+        @endif
+    });
+</script>
+@endpush
 @endsection

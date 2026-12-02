@@ -22,6 +22,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 
 class MaintenanceController extends Controller
 {
@@ -339,16 +340,29 @@ class MaintenanceController extends Controller
     {
         $this->assertTechnicianCanRecordWork($request, $maintenance);
 
-        $validated = $request->validate([
+        $validator = Validator::make($request->all(), [
             'body' => ['required', 'string', 'max:5000'],
             'hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
             'external_part' => ['nullable', 'string', 'max:255'],
-            'external_cost' => ['nullable', 'integer', 'min:0'],
-            'external_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            'external_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+        ], [
+            'body.required' => 'Escribe la tarea.',
+            'hours.numeric' => 'Las horas deben ser un número.',
+            'hours.min' => 'Las horas no pueden ser negativas.',
+            'hours.max' => 'Las horas no pueden pasar de 999.',
+            'external_document.mimes' => 'La boleta o factura debe ser PDF, JPG, PNG o WEBP.',
+            'external_document.max' => 'La boleta o factura no puede pesar más de 10 MB.',
+            'external_document.uploaded' => 'No se pudo subir la boleta o factura. Prueba con un archivo de hasta 10 MB.',
         ]);
+        $externalCost = $this->parseChileanAmount($request->input('external_cost'));
+        $validator->after(function ($validator) use ($externalCost) {
+            if ($externalCost === null) {
+                $validator->errors()->add('external_cost', 'El costo debe ser un número. Ejemplo: 12990 o 12.990.');
+            }
+        });
+        $validated = $validator->validate();
 
         $externalPart = trim((string) ($validated['external_part'] ?? ''));
-        $externalCost = (int) ($validated['external_cost'] ?? 0);
         if (($externalPart !== '' || $externalCost > 0) && ! $request->hasFile('external_document')) {
             return redirect()->back()->withInput()->withErrors([
                 'external_document' => 'Adjunta la boleta o factura de la reparación fuera del taller.',
@@ -678,6 +692,47 @@ class MaintenanceController extends Controller
         return redirect()
             ->route('mantenimientos.registrar-trabajo', $maintenance)
             ->with('success', 'Repuesto comprado quitado.');
+    }
+
+    private function parseChileanAmount(mixed $raw): ?int
+    {
+        $value = trim((string) $raw);
+        if ($value === '') {
+            return 0;
+        }
+
+        $value = preg_replace('/[^\d,.\-]/', '', $value) ?? '';
+        if ($value === '' || $value === '-') {
+            return null;
+        }
+
+        $comma = strrpos($value, ',');
+        $dot = strrpos($value, '.');
+        if ($comma !== false && $dot !== false) {
+            if ($comma > $dot) {
+                $value = str_replace('.', '', $value);
+                $value = str_replace(',', '.', $value);
+            } else {
+                $value = str_replace(',', '', $value);
+            }
+        } elseif ($comma !== false) {
+            $value = preg_match('/^\d{1,3}(,\d{3})+$/', $value)
+                ? str_replace(',', '', $value)
+                : str_replace(',', '.', $value);
+        } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $value)) {
+            $value = str_replace('.', '', $value);
+        }
+
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        $amount = round((float) $value);
+        if ($amount < 0 || $amount > 2000000000) {
+            return null;
+        }
+
+        return (int) $amount;
     }
 
     private function recordPurchaseStockUse(Maintenance $maintenance, MaintenancePurchaseItem $item): void
