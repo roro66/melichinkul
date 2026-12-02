@@ -119,43 +119,45 @@
         </section>
 
         <div class="grid grid-cols-1 gap-3">
-            <section class="rounded-lg border-2 border-orange-800 bg-orange-100 p-3 space-y-2">
+            <section class="rounded-lg border-2 border-orange-400 dark:border-orange-500 bg-orange-50/70 dark:bg-orange-950/20 p-3 space-y-2">
                 <div>
-                    <h3 class="text-sm font-semibold text-orange-900">Mano de obra externa</h3>
-                    <p class="text-xs text-orange-800">Rectificado, especialista de la marca u otro trabajo fuera del taller. Cada línea queda fija. El administrador o el supervisor puede corregirla.</p>
+                    <h3 class="text-sm font-semibold text-orange-900 dark:text-orange-100">Mano de obra externa</h3>
+                    <p class="text-xs text-orange-800 dark:text-orange-200">Rectificado, especialista de la marca u otro trabajo fuera del taller. Cada línea queda fija. El administrador o el supervisor puede corregirla.</p>
                 </div>
                 @if($externalLogs->isEmpty())
-                    <p class="text-xs text-orange-800">Aún no hay trabajos externos.</p>
+                    <p class="text-xs text-orange-800 dark:text-orange-200">Aún no hay trabajos externos.</p>
                 @else
-                    <ul class="max-h-40 overflow-y-auto rounded-md border border-orange-200 divide-y divide-orange-200 bg-white">
+                    <ul class="max-h-40 overflow-y-auto rounded-md border border-orange-200 dark:border-orange-800 divide-y divide-orange-200 dark:divide-orange-800 bg-white/70 dark:bg-gray-900/40">
                         @foreach($externalLogs as $log)
                         <li class="px-2 py-2 text-xs space-y-1">
                             <div class="flex items-start justify-between gap-2">
-                                <div class="text-gray-900">
+                                <div class="text-gray-900 dark:text-white">
                                     <span class="font-medium">{{ $log->external_part }}</span>
                                     · ${{ number_format((int) $log->external_cost, 0, ',', '.') }}
-                                    <span class="text-gray-500">· {{ $log->authorName() }} · {{ $log->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</span>
+                                    <span class="text-gray-500 dark:text-gray-400">· {{ $log->authorName() }} · {{ $log->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</span>
                                 </div>
                                 @if($canManageRecords)
                                 <form action="{{ route('mantenimientos.registrar-trabajo.externos.destroy', [$maintenance, $log]) }}" method="POST" class="shrink-0" onsubmit="return confirm('¿Eliminar esta línea de mano de obra externa?');">
                                     @csrf
                                     @method('DELETE')
-                                    <button type="submit" class="text-red-600 hover:underline">Eliminar</button>
+                                    <button type="submit" class="text-red-600 dark:text-red-400 hover:underline">Eliminar</button>
                                 </form>
                                 @endif
                             </div>
                             <div class="flex flex-wrap gap-2">
                                 @if($log->external_document_path)
-                                    <a href="{{ Storage::url($log->external_document_path) }}" target="_blank" class="text-orange-800 hover:underline">Imagen</a>
+                                    <a href="{{ Storage::url($log->external_document_path) }}" target="_blank" class="text-orange-800 dark:text-orange-200 hover:underline">Imagen</a>
                                 @endif
                                 @foreach($log->relationLoaded('files') ? $log->files : [] as $image)
                                     <span class="inline-flex items-center gap-1">
-                                        <a href="{{ Storage::url($image->path) }}" target="_blank" class="text-orange-800 hover:underline">{{ $image->original_name ?: 'Imagen' }}</a>
+                                        <a href="{{ Storage::url($image->path) }}" target="_blank" class="text-orange-800 dark:text-orange-200 hover:underline">{{ $image->original_name ?: 'Imagen' }}</a>
                                         @if($canManageRecords)
-                                        <form action="{{ route('mantenimientos.registrar-trabajo.externos.archivos.destroy', [$maintenance, $log, $image]) }}" method="POST" onsubmit="return confirm('¿Borrar esta imagen?');">
+                                        <form action="{{ route('mantenimientos.registrar-trabajo.externos.archivos.destroy', [$maintenance, $log, $image]) }}" method="POST" data-swal-delete="¿Borrar esta imagen?" data-swal-text="La imagen se elimina de esta línea.">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="submit" class="text-red-600 hover:underline">Quitar</button>
+                                            <button type="submit" class="inline-flex items-center px-3 py-1.5 text-sm font-semibold rounded-md bg-red-600 text-white shadow">
+                                                <i class="fas fa-trash-alt mr-2"></i> Borrar
+                                            </button>
                                         </form>
                                         @endif
                                     </span>
@@ -163,16 +165,16 @@
                             </div>
                             @if($canManageRecords)
                             <details @if($editingExternal === (int) $log->id) open @endif>
-                                <summary class="cursor-pointer text-orange-800">Editar</summary>
+                                <summary class="cursor-pointer text-orange-800 dark:text-orange-200">Editar</summary>
                                 <form action="{{ route('mantenimientos.registrar-trabajo.externos.update', [$maintenance, $log]) }}" method="POST" enctype="multipart/form-data" class="mt-1 space-y-2">
                                     @csrf
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <div>
-                                            <label class="block text-xs font-medium text-orange-900 mb-0.5" for="part_{{ $log->id }}">Pieza o trabajo</label>
+                                            <label class="block text-xs font-medium text-orange-900 dark:text-orange-100 mb-0.5" for="part_{{ $log->id }}">Pieza o trabajo</label>
                                             <input type="text" name="part" id="part_{{ $log->id }}" maxlength="255" required value="{{ $editingExternal === (int) $log->id ? old('part', $log->external_part) : $log->external_part }}" class="{{ $field }}">
                                         </div>
                                         <div>
-                                            <label class="block text-xs font-medium text-orange-900 mb-0.5" for="cost_{{ $log->id }}">Costo ($)</label>
+                                            <label class="block text-xs font-medium text-orange-900 dark:text-orange-100 mb-0.5" for="cost_{{ $log->id }}">Costo ($)</label>
                                             <input type="text" inputmode="numeric" name="cost" id="cost_{{ $log->id }}" value="{{ $editingExternal === (int) $log->id ? old('cost', $log->external_cost) : $log->external_cost }}" class="{{ $field }}" placeholder="12.990">
                                         </div>
                                     </div>
@@ -181,7 +183,7 @@
                                             <input type="file" name="images[]" id="images_{{ $log->id }}" accept="image/jpeg,image/png,image/webp" multiple class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-file-name="images_name_{{ $log->id }}">
                                             <i class="fas fa-paperclip mr-2"></i> Agregar imágenes
                                         </label>
-                                        <span id="images_name_{{ $log->id }}" class="text-xs text-orange-800">Ningún archivo</span>
+                                        <span id="images_name_{{ $log->id }}" class="text-xs text-orange-800 dark:text-orange-200">Ningún archivo</span>
                                         <button type="submit" class="ml-auto px-3 py-1.5 bg-orange-900 text-white text-sm font-medium rounded-lg">Guardar</button>
                                     </div>
                                 </form>
@@ -196,17 +198,17 @@
                     @csrf
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
-                            <label for="job" class="block text-xs font-medium text-orange-900 mb-0.5">Pieza o trabajo</label>
+                            <label for="job" class="block text-xs font-medium text-orange-900 dark:text-orange-100 mb-0.5">Pieza o trabajo</label>
                             <input type="text" name="job" id="job" value="{{ old('job') }}" maxlength="255" required class="{{ $field }} @error('job') border-red-500 @enderror" placeholder="Rectificar discos de freno">
                             @error('job')
-                                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                                <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                             @enderror
                         </div>
                         <div>
-                            <label for="job_cost" class="block text-xs font-medium text-orange-900 mb-0.5">Costo ($)</label>
+                            <label for="job_cost" class="block text-xs font-medium text-orange-900 dark:text-orange-100 mb-0.5">Costo ($)</label>
                             <input type="text" inputmode="numeric" name="job_cost" id="job_cost" value="{{ old('job_cost') }}" class="{{ $field }} @error('job_cost') border-red-500 @enderror" placeholder="12.990">
                             @error('job_cost')
-                                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                                <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                             @enderror
                         </div>
                     </div>
@@ -215,13 +217,13 @@
                             <input type="file" name="job_images[]" id="job_images" accept="image/jpeg,image/png,image/webp" multiple class="absolute inset-0 h-full w-full cursor-pointer opacity-0" data-file-name="job_images_name">
                             <i class="fas fa-paperclip mr-2"></i> Imágenes
                         </label>
-                        <span id="job_images_name" class="text-xs text-orange-900">Ningún archivo</span>
-                        <span class="text-xs text-orange-800">Puedes elegir varias. JPG, PNG o WEBP. Máx. 10 MB cada una.</span>
+                        <span id="job_images_name" class="text-xs text-orange-900 dark:text-orange-100">Ningún archivo</span>
+                        <span class="text-xs text-orange-800 dark:text-orange-200">Puedes elegir varias. JPG, PNG o WEBP. Máx. 10 MB cada una.</span>
                         @error('job_images')
-                            <p class="text-xs text-red-600">{{ $message }}</p>
+                            <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                         @enderror
                         @error('job_images.*')
-                            <p class="text-xs text-red-600">{{ $message }}</p>
+                            <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                         @enderror
                         <button type="submit" class="ml-auto inline-flex items-center px-3 py-1.5 bg-orange-900 text-white text-sm font-medium rounded-lg">
                             <i class="fas fa-plus mr-2"></i> Agregar línea

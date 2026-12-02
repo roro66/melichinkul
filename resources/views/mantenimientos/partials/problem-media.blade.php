@@ -9,12 +9,35 @@
                 </a>
             @endif
             @if(auth()->user()?->hasAnyRole(['administrator', 'supervisor']))
-                <form action="{{ route('mantenimientos.archivos.destroy', [$file->maintenance_id, $file]) }}" method="POST" class="absolute top-1 right-1" onsubmit="return confirm('¿Borrar este archivo?');">
+                <form action="{{ route('mantenimientos.archivos.destroy', [$file->maintenance_id, $file]) }}" method="POST" class="absolute top-2 right-2" data-swal-delete="¿Borrar este archivo?" data-swal-text="La imagen o el video se elimina del mantenimiento.">
                     @csrf
                     @method('DELETE')
-                    <button type="submit" class="px-2 py-0.5 text-xs rounded bg-red-600 text-white">Borrar</button>
+                    <button type="submit" class="inline-flex items-center px-3 py-1.5 text-sm font-semibold rounded-md bg-red-600 text-white shadow">
+                        <i class="fas fa-trash-alt mr-2"></i> Borrar
+                    </button>
                 </form>
             @endif
         </figure>
     @endforeach
 </div>
+@once
+    <script>
+        document.addEventListener('submit', function (event) {
+            var form = event.target;
+            if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-swal-delete')) {
+                return;
+            }
+            event.preventDefault();
+            swalConfirmDelete(
+                form.getAttribute('data-swal-delete'),
+                form.getAttribute('data-swal-text') || 'Esta acción no se puede deshacer.',
+                'Sí, borrar'
+            ).then(function (result) {
+                if (result.isConfirmed) {
+                    form.removeAttribute('data-swal-delete');
+                    form.submit();
+                }
+            });
+        });
+    </script>
+@endonce
