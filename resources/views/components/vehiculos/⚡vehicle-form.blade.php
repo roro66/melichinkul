@@ -127,8 +127,12 @@ new class extends Component
             }
         };
 
-        // Validar unicidad de patente (excepto si es el mismo vehículo)
-        $this->rules["license_plate"][] = "unique:vehicles,license_plate," . ($this->vehicleId ?? "");
+        // Sin id, la regla no debe llevar un valor vacío: PostgreSQL rechaza comparar el bigint con "".
+        $uniqueRule = "unique:vehicles,license_plate";
+        if ($this->vehicleId) {
+            $uniqueRule .= "," . $this->vehicleId;
+        }
+        $this->rules["license_plate"][] = $uniqueRule;
 
         $this->validate();
 

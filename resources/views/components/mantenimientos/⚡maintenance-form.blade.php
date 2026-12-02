@@ -202,6 +202,7 @@ new class extends Component
 
         if (! $this->maintenanceId) {
             $this->createdByName = auth()->user()?->displayName() ?: "No registrado";
+            $this->scheduled_date = now()->toDateString();
         }
         if (empty($this->purchaseItems)) {
             $this->addPurchaseItemRow();
