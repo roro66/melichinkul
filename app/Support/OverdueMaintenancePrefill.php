@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Alert;
+use App\Models\AuditLog;
 use App\Models\Driver;
 use App\Models\Maintenance;
 use App\Models\User;
@@ -17,6 +18,7 @@ class OverdueMaintenancePrefill
      *     vehicle_id: string,
      *     type: string,
      *     priority: string,
+     *     scheduled_date: string,
      *     entry_reason: string,
      *     work_description: string,
      *     workshop_supplier: string,
@@ -42,67 +44,98 @@ class OverdueMaintenancePrefill
             return null;
         }
 
-        $due = $maintenance?->scheduled_date ?: $alert->due_date;
+        $original = self::creationSnapshot($maintenance) ?? [];
+        $due = $alert->due_date ?: $maintenance?->scheduled_date;
         $dueLabel = $due ? $due->format('d/m/Y') : null;
+        $scheduledDate = $due?->toDateString() ?: now()->toDateString();
         $number = $maintenance?->id;
         $fallback = 'Mantenimiento vencido'
             .($number ? ' #'.$number : '')
             .($dueLabel ? ' del '.$dueLabel : '')
             .'.';
 
-        $entry = trim((string) ($maintenance?->entry_reason ?? ''));
-        $description = trim((string) ($maintenance?->work_description ?? ''));
+        $entry = self::originalText($original, 'entry_reason', $maintenance?->entry_reason);
+        $description = self::originalText($original, 'work_description', $maintenance?->work_description);
         if ($description === '') {
             $description = trim((string) ($alert->message ?? '')) ?: $fallback;
         }
         if ($entry === '') {
-            $entry = $fallback;
+            $entry = trim((string) ($alert->message ?? '')) ?: $fallback;
         }
 
-        $priority = $maintenance?->priority;
+        $priority = $original['priority'] ?? $maintenance?->priority;
         if (! in_array($priority, ['alta', 'media', 'baja'], true)) {
             $priority = 'alta';
         }
 
-        $type = $maintenance?->type;
+        $type = $original['type'] ?? $maintenance?->type;
         if (! in_array($type, ['preventive', 'corrective', 'inspection'], true)) {
             $type = 'preventive';
         }
 
-        $driverId = $maintenance?->assigned_driver_id;
-        if (! $driverId) {
-            $vehicle = $maintenance?->vehicle ?: $alert->vehicle;
-            $driverId = $vehicle?->current_driver_id;
-        }
-
-        $responsible = self::activeTechnicianId($maintenance?->responsible_technician_id);
-        $support = [];
-        if ($maintenance && Schema::hasTable('maintenance_support_technicians')) {
-            $support = $maintenance->supportTechnicians()
-                ->pluck('users.id')
-                ->map(fn ($id) => (int) $id)
-                ->filter(fn ($id) => self::activeTechnicianId($id) !== '' && (string) $id !== $responsible)
-                ->values()
-                ->all();
-        }
+        $driverId = array_key_exists('assigned_driver_id', $original)
+            ? $original['assigned_driver_id']
+            : $maintenance?->assigned_driver_id;
+        $technicianId = array_key_exists('responsible_technician_id', $original)
+            ? $original['responsible_technician_id']
+            : $maintenance?->responsible_technician_id;
+        $workshop = array_key_exists('workshop_supplier', $original)
+            ? $original['workshop_supplier']
+            : $maintenance?->workshop_supplier;
 
         $notice = $number
-            ? 'Datos del mantenimiento vencido #'.$number.'. La fecha queda en hoy.'
-            : 'Datos de la alerta de mantenimiento vencido. La fecha queda en hoy.';
+            ? 'Datos con los que se creó el mantenimiento #'.$number.($dueLabel ? ', programado para el '.$dueLabel : '').'.'
+            : 'Datos de la alerta de mantenimiento vencido'.($dueLabel ? ', programado para el '.$dueLabel : '').'.';
 
         return [
             'vehicle_id' => (string) $vehicleId,
             'type' => $type,
             'priority' => $priority,
+            'scheduled_date' => $scheduledDate,
             'entry_reason' => $entry,
             'work_description' => $description,
-            'workshop_supplier' => (string) ($maintenance?->workshop_supplier ?? ''),
-            'responsible_technician_id' => $responsible,
-            'support_technician_ids' => $support,
+            'workshop_supplier' => trim((string) ($workshop ?? '')),
+            'responsible_technician_id' => self::activeTechnicianId($technicianId),
+            'support_technician_ids' => [],
             'assigned_driver_id' => self::activeDriverId($driverId),
-            'observations' => (string) ($maintenance?->observations ?? ''),
+            'observations' => '',
             'notice' => $notice,
         ];
+    }
+
+    /**
+     * Texto del alta original. Lo anotado después, al cerrar el trabajo, no generó la alerta.
+     *
+     * @param  array<string, mixed>|null  $original
+     */
+    private static function originalText(?array $original, string $key, mixed $current): string
+    {
+        if (is_array($original) && array_key_exists($key, $original)) {
+            return trim((string) ($original[$key] ?? ''));
+        }
+
+        return trim((string) ($current ?? ''));
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function creationSnapshot(?Maintenance $maintenance): ?array
+    {
+        if (! $maintenance || ! Schema::hasTable('audit_logs')) {
+            return null;
+        }
+
+        $log = AuditLog::query()
+            ->where('model', 'Maintenance')
+            ->where('model_id', $maintenance->id)
+            ->where('action', 'create_maintenance')
+            ->orderBy('id')
+            ->first();
+
+        $values = $log?->new_values;
+
+        return is_array($values) ? $values : null;
     }
 
     private static function activeTechnicianId(mixed $id): string

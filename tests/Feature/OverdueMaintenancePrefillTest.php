@@ -122,6 +122,7 @@ class OverdueMaintenancePrefillTest extends TestCase
             'work_description' => 'Aceite y filtro según pauta.',
             'workshop_supplier' => 'Taller central',
             'responsible_technician_id' => $tecnico->id,
+            'assigned_driver_id' => $conductor->id,
             'observations' => 'Revisar fugas.',
         ]);
         $maintenance->supportTechnicians()->sync([
@@ -151,10 +152,97 @@ class OverdueMaintenancePrefillTest extends TestCase
         $this->assertSame('Aceite y filtro según pauta.', $draft['work_description']);
         $this->assertSame('Taller central', $draft['workshop_supplier']);
         $this->assertSame((string) $tecnico->id, $draft['responsible_technician_id']);
-        $this->assertSame([$apoyo->id], $draft['support_technician_ids']);
+        $this->assertSame([], $draft['support_technician_ids']);
         $this->assertSame((string) $conductor->id, $draft['assigned_driver_id']);
-        $this->assertSame('Revisar fugas.', $draft['observations']);
+        $this->assertSame('', $draft['observations']);
+        $this->assertSame('2026-11-01', $draft['scheduled_date']);
         $this->assertStringContainsString('#'.$maintenance->id, $draft['notice']);
+    }
+
+    public function test_usa_el_alta_original_y_no_lo_anotado_al_cerrar(): void
+    {
+        Schema::create('audit_logs', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('action');
+            $table->string('model');
+            $table->unsignedBigInteger('model_id')->nullable();
+            $table->text('description');
+            $table->json('old_values')->nullable();
+            $table->json('new_values')->nullable();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->timestamp('created_at')->nullable();
+        });
+
+        $originalTech = User::create([
+            'name' => 'Francisco',
+            'email' => 'francisco@example.test',
+            'password' => 'secret',
+            'active' => true,
+        ]);
+        $addedLater = User::create([
+            'name' => 'Agregado después',
+            'email' => 'despues@example.test',
+            'password' => 'secret',
+            'active' => true,
+        ]);
+        $vehicleId = \DB::table('vehicles')->insertGetId([
+            'license_plate' => 'BCDF12',
+            'current_driver_id' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $maintenance = Maintenance::create([
+            'vehicle_id' => $vehicleId,
+            'type' => 'corrective',
+            'priority' => 'media',
+            'status' => 'terminado',
+            'scheduled_date' => '2026-11-23',
+            'entry_reason' => 'Texto cambiado después',
+            'work_description' => 'Trabajo anotado al cerrar',
+            'responsible_technician_id' => $addedLater->id,
+            'observations' => 'finalizado',
+        ]);
+        $maintenance->supportTechnicians()->sync([
+            $addedLater->id => ['added_by' => $addedLater->id],
+        ]);
+        \App\Models\AuditLog::create([
+            'action' => 'create_maintenance',
+            'model' => 'Maintenance',
+            'model_id' => $maintenance->id,
+            'description' => 'Alta',
+            'new_values' => [
+                'vehicle_id' => $vehicleId,
+                'type' => 'corrective',
+                'scheduled_date' => '2026-11-23',
+                'entry_reason' => 'Fuga de aceite en botellas de pluma',
+                'work_description' => 'Reparar soporte de alternador',
+                'responsible_technician_id' => $originalTech->id,
+                'assigned_driver_id' => null,
+                'observations' => null,
+            ],
+        ]);
+        $alert = Alert::create([
+            'vehicle_id' => $vehicleId,
+            'maintenance_id' => $maintenance->id,
+            'type' => 'mantenimiento_vencido',
+            'title' => 'Mantenimiento vencido',
+            'message' => 'Mantenimiento programado para el 23/11/2026 no realizado.',
+            'generated_at' => now(),
+            'due_date' => '2026-11-23',
+            'status' => 'pending',
+        ]);
+
+        $draft = OverdueMaintenancePrefill::forAlert($alert->id);
+
+        $this->assertSame('Fuga de aceite en botellas de pluma', $draft['entry_reason']);
+        $this->assertSame('Reparar soporte de alternador', $draft['work_description']);
+        $this->assertSame((string) $originalTech->id, $draft['responsible_technician_id']);
+        $this->assertSame([], $draft['support_technician_ids']);
+        $this->assertSame('', $draft['assigned_driver_id']);
+        $this->assertSame('', $draft['observations']);
+        $this->assertSame('2026-11-23', $draft['scheduled_date']);
     }
 
     public function test_otra_alerta_no_arma_el_borrador(): void
@@ -204,7 +292,7 @@ class OverdueMaintenancePrefillTest extends TestCase
 
         $draft = OverdueMaintenancePrefill::forAlert($alert->id);
 
-        $this->assertSame('Mantenimiento vencido #'.$maintenance->id.' del 02/10/2026.', $draft['entry_reason']);
+        $this->assertSame('Mantenimiento programado para el 02/10/2026 no realizado.', $draft['entry_reason']);
         $this->assertSame('Mantenimiento programado para el 02/10/2026 no realizado.', $draft['work_description']);
         $this->assertSame('alta', $draft['priority']);
         $this->assertSame('', $draft['assigned_driver_id']);

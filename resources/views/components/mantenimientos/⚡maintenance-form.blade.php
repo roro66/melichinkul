@@ -227,6 +227,7 @@ new class extends Component
         $this->vehicle_id = $draft["vehicle_id"];
         $this->type = $draft["type"];
         $this->priority = $draft["priority"];
+        $this->scheduled_date = $draft["scheduled_date"];
         $this->entry_reason = $draft["entry_reason"];
         $this->work_description = $draft["work_description"];
         $this->workshop_supplier = $draft["workshop_supplier"];
