@@ -38,6 +38,47 @@ window.swalConfirmDelete = function(title = '¿Estás seguro?', text = 'Esta acc
     });
 };
 
+document.addEventListener('click', function (event) {
+    var button = event.target.closest('[data-swal-delete]');
+    if (!button || button.dataset.swalOpen === '1') {
+        return;
+    }
+    var action = button.getAttribute('data-swal-action');
+    if (!action) {
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    button.dataset.swalOpen = '1';
+    swalConfirmDelete(
+        button.getAttribute('data-swal-delete'),
+        button.getAttribute('data-swal-text') || 'Esta acción no se puede deshacer.',
+        'Sí, borrar'
+    ).then(function (result) {
+        button.dataset.swalOpen = '';
+        if (!result.isConfirmed) {
+            return;
+        }
+        var token = document.querySelector('meta[name="csrf-token"]');
+        var form = document.createElement('form');
+        form.method = 'POST';
+        form.action = action;
+        form.style.display = 'none';
+        [
+            ['_token', token ? token.getAttribute('content') : ''],
+            ['_method', 'DELETE']
+        ].forEach(function (pair) {
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = pair[0];
+            input.value = pair[1];
+            form.appendChild(input);
+        });
+        document.body.appendChild(form);
+        form.submit();
+    });
+});
+
 /**
  * Mensaje de éxito
  * @param {string} message - Mensaje a mostrar

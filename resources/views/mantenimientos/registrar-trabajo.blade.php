@@ -152,13 +152,9 @@
                                     <span class="inline-flex items-center gap-1">
                                         <a href="{{ Storage::url($image->path) }}" target="_blank" class="text-orange-800 dark:text-orange-200 hover:underline">{{ $image->original_name ?: 'Imagen' }}</a>
                                         @if($canManageRecords)
-                                        <form action="{{ route('mantenimientos.registrar-trabajo.externos.archivos.destroy', [$maintenance, $log, $image]) }}" method="POST" data-swal-delete="¿Borrar esta imagen?" data-swal-text="La imagen se elimina de esta línea.">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="inline-flex items-center px-3 py-1.5 text-sm font-semibold rounded-md bg-red-600 text-white shadow">
-                                                <i class="fas fa-trash-alt mr-2"></i> Borrar
-                                            </button>
-                                        </form>
+                                        <button type="button" class="inline-flex items-center px-3 py-1.5 text-sm font-semibold rounded-md bg-red-600 text-white shadow" data-swal-delete="¿Borrar esta imagen?" data-swal-text="La imagen se elimina de esta línea." data-swal-action="{{ route('mantenimientos.registrar-trabajo.externos.archivos.destroy', [$maintenance, $log, $image]) }}">
+                                            <i class="fas fa-trash-alt mr-2"></i> Borrar
+                                        </button>
                                         @endif
                                     </span>
                                 @endforeach
