@@ -25,6 +25,7 @@ class Maintenance extends Model
     public const OPEN_STATUSES = [
         'recien_ingresado',
         'en_reparacion',
+        'pendiente_repuestos',
         'scheduled',
         'in_progress',
         'pending_approval',
@@ -247,6 +248,7 @@ class Maintenance extends Model
         return match ($this->status) {
             'terminado', 'completed' => 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300',
             'en_reparacion', 'in_progress' => 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300',
+            'pendiente_repuestos' => 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300',
             'pending_approval' => 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300',
             'cancelled' => 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300',
             default => 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300',

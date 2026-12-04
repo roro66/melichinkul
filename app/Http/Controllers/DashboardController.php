@@ -53,7 +53,7 @@ class DashboardController extends Controller
 
         // Mantenimientos en curso con detalles
         $mantenimientos_en_curso = Maintenance::with(['vehicle', 'responsibleTechnician'])
-            ->whereIn('status', ['en_reparacion', 'in_progress'])
+            ->whereIn('status', ['en_reparacion', 'in_progress', 'pendiente_repuestos'])
             ->orderBy('start_date', 'asc')
             ->limit(10)
             ->get();
@@ -75,12 +75,12 @@ class DashboardController extends Controller
 
         // Vehículos que requieren atención (con mantenimientos vencidos o próximos)
         $vehiculos_atencion = Vehicle::whereHas('maintenances', function($query) {
-            $query->whereIn('status', ['recien_ingresado', 'scheduled', 'en_reparacion', 'in_progress'])
+            $query->whereIn('status', ['recien_ingresado', 'scheduled', 'en_reparacion', 'in_progress', 'pendiente_repuestos'])
                   ->where('scheduled_date', '<=', now()->addDays(7));
         })
         ->orWhere('status', 'maintenance')
         ->with(['maintenances' => function($query) {
-            $query->whereIn('status', ['recien_ingresado', 'scheduled', 'en_reparacion', 'in_progress'])
+            $query->whereIn('status', ['recien_ingresado', 'scheduled', 'en_reparacion', 'in_progress', 'pendiente_repuestos'])
                   ->where('scheduled_date', '<=', now()->addDays(7))
                   ->orderBy('scheduled_date', 'asc');
         }])

@@ -244,7 +244,7 @@ class MaintenanceController extends Controller
 
         $maintenances = $query
             ->orderByRaw("CASE priority WHEN 'alta' THEN 1 WHEN 'media' THEN 2 WHEN 'baja' THEN 3 ELSE 4 END")
-            ->orderByRaw("CASE status WHEN 'en_reparacion' THEN 1 WHEN 'in_progress' THEN 1 WHEN 'recien_ingresado' THEN 2 WHEN 'scheduled' THEN 2 ELSE 3 END")
+            ->orderByRaw("CASE status WHEN 'en_reparacion' THEN 1 WHEN 'in_progress' THEN 1 WHEN 'pendiente_repuestos' THEN 1 WHEN 'recien_ingresado' THEN 2 WHEN 'scheduled' THEN 2 ELSE 3 END")
             ->orderBy('scheduled_date')
             ->orderBy('id')
             ->paginate(30)
@@ -536,7 +536,7 @@ class MaintenanceController extends Controller
         $this->assertTechnicianCanRecordWork($request, $maintenance);
 
         $validated = $request->validate([
-            'status' => ['required', 'in:recien_ingresado,en_reparacion,terminado'],
+            'status' => ['required', 'in:recien_ingresado,en_reparacion,pendiente_repuestos,terminado'],
         ]);
 
         $status = $validated['status'];

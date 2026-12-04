@@ -12,6 +12,7 @@ return [
     'statuses' => [
         'recien_ingresado' => 'Recién ingresado',
         'en_reparacion' => 'En reparación',
+        'pendiente_repuestos' => 'Pendiente Repuestos',
         'terminado' => 'Terminado',
         'scheduled' => 'Recién ingresado',
         'in_progress' => 'En reparación',

@@ -31,6 +31,7 @@
                 <select name="status" id="status" class="{{ $field }} w-auto">
                     <option value="recien_ingresado" @selected($maintenance->status === 'recien_ingresado')>Recién ingresado</option>
                     <option value="en_reparacion" @selected($maintenance->status === 'en_reparacion')>En reparación</option>
+                    <option value="pendiente_repuestos" @selected($maintenance->status === 'pendiente_repuestos')>Pendiente Repuestos</option>
                     <option value="terminado">Terminado</option>
                 </select>
                 <button type="submit" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg">Guardar</button>
@@ -72,10 +73,16 @@
                 · También: {{ $maintenance->supportTechnicians->map->displayName()->join(', ') }}
             @endif
         </p>
-        @if($maintenance->entry_reason)
-        <p class="mt-1 text-xs text-sky-950 dark:text-sky-100"><span class="font-medium">Motivo:</span> {{ $maintenance->entry_reason }}</p>
-        @endif
-        <p class="mt-1 text-sm text-sky-950 dark:text-sky-50 line-clamp-2">{{ $maintenance->work_description }}</p>
+        <div class="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div class="rounded-md bg-white/70 dark:bg-gray-900/40 px-2 py-1.5">
+                <p class="text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">Motivo</p>
+                <p class="mt-0.5 text-sm text-sky-950 dark:text-sky-50 whitespace-pre-wrap">{{ $maintenance->entry_reason ?: '—' }}</p>
+            </div>
+            <div class="rounded-md bg-white/70 dark:bg-gray-900/40 px-2 py-1.5">
+                <p class="text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">Descripción</p>
+                <p class="mt-0.5 text-sm text-sky-950 dark:text-sky-50 whitespace-pre-wrap">{{ $maintenance->work_description }}</p>
+            </div>
+        </div>
         @if($maintenance->relationLoaded('attachments') && $maintenance->attachments->isNotEmpty())
         <div class="mt-2">
             @include('mantenimientos.partials.problem-media', ['attachments' => $maintenance->attachments])

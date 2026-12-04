@@ -132,8 +132,17 @@
 
     <!-- Descripción y Trabajos -->
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
-        <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-4">Descripción del Trabajo</h2>
-        <p class="text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->work_description }}</p>
+        <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-4">Pedido</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Motivo</span>
+                <p class="text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->entry_reason ?: '—' }}</p>
+            </div>
+            <div>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Descripción</span>
+                <p class="text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->work_description }}</p>
+            </div>
+        </div>
         @if($maintenance->relationLoaded('attachments') && $maintenance->attachments->isNotEmpty())
             <div class="mt-4">
                 <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Fotos y videos del problema</span>
@@ -141,13 +150,6 @@
             </div>
         @endif
         
-        @if($maintenance->entry_reason)
-            <div class="mt-4">
-                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Motivo de Ingreso:</span>
-                <p class="text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->entry_reason }}</p>
-            </div>
-        @endif
-
         @if($maintenance->work_performed)
             <div class="mt-4">
                 <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Trabajos Realizados:</span>
