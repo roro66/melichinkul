@@ -27,6 +27,7 @@
             $with[] = 'purchaseItems.sparePart';
         }
         $maintenance = \App\Models\Maintenance::with($with)->findOrFail($id);
+        $hasInitialDiagnosis = \Illuminate\Support\Facades\Schema::hasColumn('maintenances', 'initial_diagnosis');
         $createdByName = \Illuminate\Support\Facades\Schema::hasColumn('maintenances', 'created_by')
             ? ($maintenance->createdBy?->displayName() ?: 'No registrado')
             : 'No registrado';
@@ -143,6 +144,12 @@
                 <p class="text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->work_description }}</p>
             </div>
         </div>
+        @if($hasInitialDiagnosis && $maintenance->initial_diagnosis)
+            <div class="mt-4">
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Diagnóstico inicial</span>
+                <p class="text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->initial_diagnosis }}</p>
+            </div>
+        @endif
         @if($maintenance->relationLoaded('attachments') && $maintenance->attachments->isNotEmpty())
             <div class="mt-4">
                 <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Fotos y videos del problema</span>

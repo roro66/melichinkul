@@ -54,6 +54,7 @@ class Maintenance extends Model
         'hours_at_maintenance',
         'entry_reason',
         'work_description',
+        'initial_diagnosis',
         'work_performed',
         'parts_cost',
         'labor_cost',

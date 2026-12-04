@@ -347,6 +347,39 @@ class MaintenanceController extends Controller
             ->with('success', 'Datos del trabajo guardados correctamente.');
     }
 
+    public function storeInitialDiagnosis(Request $request, Maintenance $maintenance)
+    {
+        $this->assertTechnicianCanRecordWork($request, $maintenance);
+        if (! Schema::hasColumn('maintenances', 'initial_diagnosis')) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'initial_diagnosis' => ['nullable', 'string', 'max:5000'],
+        ], [
+            'initial_diagnosis.max' => 'El diagnóstico inicial no puede pasar de 5000 caracteres.',
+        ]);
+
+        $diagnosis = trim((string) ($validated['initial_diagnosis'] ?? ''));
+        $old = $maintenance->initial_diagnosis;
+        $maintenance->update([
+            'initial_diagnosis' => $diagnosis !== '' ? $diagnosis : null,
+        ]);
+
+        $this->audit->log(
+            'update_initial_diagnosis',
+            'Maintenance',
+            $maintenance->id,
+            'Diagnóstico inicial actualizado en mantenimiento #'.$maintenance->id,
+            ['initial_diagnosis' => $old],
+            ['initial_diagnosis' => $maintenance->initial_diagnosis]
+        );
+
+        return redirect()
+            ->route('mantenimientos.registrar-trabajo', $maintenance)
+            ->with('success', 'Diagnóstico inicial guardado.');
+    }
+
     public function storeWorkLog(Request $request, Maintenance $maintenance)
     {
         $this->assertTechnicianCanRecordWork($request, $maintenance);

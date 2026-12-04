@@ -74,13 +74,13 @@
             @endif
         </p>
         <div class="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2">
-            <div class="rounded-md bg-white/70 dark:bg-gray-900/40 px-2 py-1.5">
-                <p class="text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">Motivo</p>
-                <p class="mt-0.5 text-sm text-sky-950 dark:text-sky-50 whitespace-pre-wrap">{{ $maintenance->entry_reason ?: '—' }}</p>
+            <div class="rounded-lg border-2 border-sky-400 bg-white px-3 py-2 dark:border-sky-500 dark:bg-gray-900">
+                <p class="text-sm font-bold uppercase tracking-wide text-sky-800 dark:text-sky-200">Motivo</p>
+                <p class="mt-1 text-xl font-bold text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->entry_reason ?: '—' }}</p>
             </div>
-            <div class="rounded-md bg-white/70 dark:bg-gray-900/40 px-2 py-1.5">
-                <p class="text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">Descripción</p>
-                <p class="mt-0.5 text-sm text-sky-950 dark:text-sky-50 whitespace-pre-wrap">{{ $maintenance->work_description }}</p>
+            <div class="rounded-lg border-2 border-sky-400 bg-white px-3 py-2 dark:border-sky-500 dark:bg-gray-900">
+                <p class="text-sm font-bold uppercase tracking-wide text-sky-800 dark:text-sky-200">Descripción</p>
+                <p class="mt-1 text-xl font-bold text-gray-900 dark:text-white whitespace-pre-wrap">{{ $maintenance->work_description }}</p>
             </div>
         </div>
         @if($maintenance->relationLoaded('attachments') && $maintenance->attachments->isNotEmpty())
@@ -91,6 +91,28 @@
     </section>
 
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
+        <div class="grid grid-cols-1 gap-3">
+        @if(\Illuminate\Support\Facades\Schema::hasColumn('maintenances', 'initial_diagnosis'))
+        <section class="rounded-lg border-2 border-indigo-500 bg-indigo-50 p-3 space-y-2 dark:border-indigo-500 dark:bg-indigo-900">
+            <div>
+                <h3 class="text-sm font-semibold text-indigo-900 dark:text-indigo-200">Diagnóstico inicial</h3>
+                <p class="text-xs text-indigo-900 dark:text-indigo-200">Lo que se encuentra al revisar el vehículo, antes de anotar las tareas.</p>
+            </div>
+            @if(! $maintenance->isClosed())
+            <form action="{{ route('mantenimientos.registrar-trabajo.diagnostico', $maintenance) }}" method="POST" class="space-y-2">
+                @csrf
+                <label for="initial_diagnosis" class="block text-sm font-medium text-indigo-900 dark:text-indigo-200">Diagnóstico inicial</label>
+                <textarea id="initial_diagnosis" name="initial_diagnosis" rows="4" class="{{ $field }} @error('initial_diagnosis') border-red-500 @enderror" placeholder="Por ejemplo: la bomba pierde aceite por el sello.">{{ old('initial_diagnosis', $maintenance->initial_diagnosis) }}</textarea>
+                @error('initial_diagnosis')
+                    <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+                <button type="submit" class="inline-flex items-center px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg">Guardar diagnóstico</button>
+            </form>
+            @else
+            <p class="text-sm text-indigo-900 dark:text-indigo-200 whitespace-pre-wrap">{{ $maintenance->initial_diagnosis ?: 'Sin diagnóstico inicial.' }}</p>
+            @endif
+        </section>
+        @endif
         <section class="rounded-lg border-2 border-amber-400 dark:border-amber-500 bg-amber-50/70 dark:bg-amber-950/20 p-3 space-y-2">
             <div>
                 <h3 class="text-sm font-semibold text-amber-900 dark:text-amber-100">Tareas</h3>
@@ -124,6 +146,7 @@
             </form>
             @endif
         </section>
+        </div>
 
         <div class="grid grid-cols-1 gap-3">
             <section class="rounded-lg border-2 border-orange-400 dark:border-orange-500 bg-orange-50/70 dark:bg-orange-950/20 p-3 space-y-2">
