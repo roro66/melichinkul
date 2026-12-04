@@ -93,7 +93,7 @@
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-3 items-start">
         <div class="grid grid-cols-1 gap-3">
         @if(\Illuminate\Support\Facades\Schema::hasColumn('maintenances', 'initial_diagnosis'))
-        <section class="rounded-lg border-2 border-indigo-500 bg-indigo-50 p-3 space-y-2 dark:border-indigo-500 dark:bg-indigo-900">
+        <section class="rounded-lg border-2 border-indigo-500 bg-indigo-50 p-3 space-y-2 dark:border-indigo-500 dark:bg-indigo-900/20">
             <div>
                 <h3 class="text-sm font-semibold text-indigo-900 dark:text-indigo-200">Diagnóstico inicial</h3>
                 <p class="text-xs text-indigo-900 dark:text-indigo-200">Lo que se encuentra al revisar el vehículo, antes de anotar las tareas.</p>
