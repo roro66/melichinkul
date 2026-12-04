@@ -386,11 +386,12 @@ class MaintenanceController extends Controller
 
         $validated = $request->validate([
             'body' => ['required', 'string', 'max:5000'],
-            'hours' => ['nullable', 'numeric', 'min:0', 'max:999'],
+            'hours' => ['required', 'numeric', 'min:0.5', 'max:999'],
         ], [
             'body.required' => 'Escribe la tarea.',
+            'hours.required' => 'Indica las horas de la tarea.',
             'hours.numeric' => 'Las horas deben ser un número.',
-            'hours.min' => 'Las horas no pueden ser negativas.',
+            'hours.min' => 'Las horas deben ser al menos media hora.',
             'hours.max' => 'Las horas no pueden pasar de 999.',
         ]);
 
@@ -399,7 +400,7 @@ class MaintenanceController extends Controller
             'user_id' => $request->user()->id,
             'situation' => null,
             'body' => trim($validated['body']),
-            'hours' => $validated['hours'] ?? 0,
+            'hours' => $validated['hours'],
             'hourly_rate' => WorkshopSetting::hourlyRate(),
             'external_part' => null,
             'external_cost' => 0,

@@ -134,7 +134,7 @@
                 <div class="flex flex-wrap items-end gap-2">
                     <div class="w-28">
                         <label for="hours" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Horas</label>
-                        <input type="number" name="hours" id="hours" value="{{ old('hours', '0') }}" min="0" max="999" step="0.5" class="{{ $field }}">
+                        <input type="number" name="hours" id="hours" value="{{ old('hours') }}" required min="0.5" max="999" step="0.5" class="{{ $field }} @error('hours') border-red-500 @enderror">
                         @error('hours')
                             <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                         @enderror
