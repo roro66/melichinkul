@@ -177,11 +177,11 @@
                 <div class="flex flex-wrap items-end gap-2" data-task-hours>
                     <div class="w-32">
                         <label for="started_at" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Hora inicial</label>
-                        <input type="time" name="started_at" id="started_at" value="{{ old('started_at') }}" required class="{{ $field }} @error('started_at') border-red-500 @enderror">
+                        <input type="text" name="started_at" id="started_at" value="{{ old('started_at') }}" required data-time-24 inputmode="numeric" maxlength="5" placeholder="08:30" autocomplete="off" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato 24 horas, por ejemplo 08:30 o 14:45" class="{{ $field }} @error('started_at') border-red-500 @enderror">
                     </div>
                     <div class="w-32">
                         <label for="ended_at" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Hora final</label>
-                        <input type="time" name="ended_at" id="ended_at" value="{{ old('ended_at') }}" required class="{{ $field }} @error('ended_at') border-red-500 @enderror">
+                        <input type="text" name="ended_at" id="ended_at" value="{{ old('ended_at') }}" required data-time-24 inputmode="numeric" maxlength="5" placeholder="17:00" autocomplete="off" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Hora en formato 24 horas, por ejemplo 08:30 o 14:45" class="{{ $field }} @error('ended_at') border-red-500 @enderror">
                     </div>
                     <div class="w-28">
                         <label for="task_hours" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Horas</label>
@@ -479,9 +479,31 @@
             var end = row.querySelector('[name="ended_at"]');
             var output = row.querySelector('#task_hours');
             var minutes = function (value) {
-                var parts = /^(\d{2}):(\d{2})/.exec(value || '');
+                var parts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value || '');
                 return parts ? parseInt(parts[1], 10) * 60 + parseInt(parts[2], 10) : null;
             };
+            [start, end].forEach(function (input) {
+                input.addEventListener('input', function () {
+                    var digits = input.value.replace(/\D/g, '');
+                    if (/^[3-9]/.test(digits) || /^2[4-9]/.test(digits)) {
+                        digits = '0' + digits;
+                    }
+                    digits = digits.slice(0, 4);
+                    input.value = digits.length > 2 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits;
+                });
+                input.addEventListener('blur', function () {
+                    var digits = input.value.replace(/\D/g, '');
+                    if (digits.length === 1 || digits.length === 2) {
+                        digits = digits.padStart(2, '0') + '00';
+                    } else if (digits.length === 3) {
+                        digits = '0' + digits;
+                    }
+                    if (digits.length === 4) {
+                        input.value = digits.slice(0, 2) + ':' + digits.slice(2);
+                    }
+                    update();
+                });
+            });
             var update = function () {
                 var from = minutes(start.value);
                 var to = minutes(end.value);
