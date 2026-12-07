@@ -25,16 +25,59 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             @if(! $maintenance->isClosed())
-            <form action="{{ route('mantenimientos.estado', $maintenance) }}" method="POST" class="flex items-center gap-3">
+            @php
+                $statusChoice = old('status', $maintenance->status);
+                $checkedPlanItems = array_map('intval', old('plan_item_ids', []));
+            @endphp
+            <form action="{{ route('mantenimientos.estado', $maintenance) }}" method="POST" class="flex flex-col items-end gap-2" x-data="{ status: @js($statusChoice) }">
                 @csrf
-                <label for="status" class="text-lg font-medium text-gray-600 dark:text-gray-300">Estado</label>
-                <select name="status" id="status" class="w-auto px-3 py-2.5 text-xl border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
-                    <option value="recien_ingresado" @selected($maintenance->status === 'recien_ingresado')>Pendiente</option>
-                    <option value="en_reparacion" @selected($maintenance->status === 'en_reparacion')>En reparación</option>
-                    <option value="pendiente_repuestos" @selected($maintenance->status === 'pendiente_repuestos')>Pendiente Repuestos</option>
-                    <option value="terminado">Terminado</option>
-                </select>
-                <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xl font-medium rounded-lg">Guardar</button>
+                <div class="flex items-center gap-3">
+                    <label for="status" class="text-lg font-medium text-gray-600 dark:text-gray-300">Estado</label>
+                    <select name="status" id="status" x-model="status" class="w-auto px-3 py-2.5 text-xl border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                        <option value="recien_ingresado" @selected($statusChoice === 'recien_ingresado')>Pendiente</option>
+                        <option value="en_reparacion" @selected($statusChoice === 'en_reparacion')>En reparación</option>
+                        <option value="pendiente_repuestos" @selected($statusChoice === 'pendiente_repuestos')>Pendiente Repuestos</option>
+                        <option value="terminado" @selected($statusChoice === 'terminado')>Terminado</option>
+                    </select>
+                    <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xl font-medium rounded-lg">Guardar</button>
+                </div>
+                <div x-show="status === 'terminado'" @style(['display: none' => $statusChoice !== 'terminado']) class="w-full max-w-md rounded-lg border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/20 p-3 space-y-3">
+                    <div>
+                        <label for="closing_mileage" class="block text-lg font-medium text-gray-800 dark:text-gray-200">Kilometraje del vehículo <span class="text-red-600">*</span></label>
+                        <input type="text" inputmode="numeric" name="closing_mileage" id="closing_mileage" value="{{ old('closing_mileage') }}" autocomplete="off"
+                            :required="status === 'terminado'" :disabled="status !== 'terminado'"
+                            class="mt-1 w-40 px-3 py-2.5 text-xl border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                        <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                            @if($lastKnownMileage > 0)
+                                Último registrado: {{ number_format($lastKnownMileage, 0, ',', '.') }} km.
+                            @else
+                                Este vehículo no tiene kilometraje registrado.
+                            @endif
+                        </p>
+                        @error('closing_mileage')
+                        <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    @if($planRows->isNotEmpty())
+                    <fieldset>
+                        <legend class="text-base font-medium text-gray-800 dark:text-gray-200">¿Se hizo algo del plan de mantención?</legend>
+                        <div class="mt-1 space-y-1">
+                            @foreach($planRows as $row)
+                            <label class="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
+                                <input type="checkbox" name="plan_item_ids[]" value="{{ $row['item']->id }}" @checked(in_array($row['item']->id, $checkedPlanItems, true)) :disabled="status !== 'terminado'" class="mt-0.5 rounded border-gray-300 dark:border-gray-600">
+                                <span>
+                                    <span class="font-medium">{{ $row['item']->name }}</span>
+                                    <span class="text-gray-500 dark:text-gray-400">· {{ \App\Models\MaintenancePlanItem::intervalLabel($row['interval_km'], $row['interval_months']) }}</span>
+                                    @if(in_array($row['status'], ['vencido', 'proximo'], true))
+                                    <span class="{{ $row['status'] === 'vencido' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400' }}">· {{ \App\Services\MaintenancePlanService::STATUS_LABELS[$row['status']] }}</span>
+                                    @endif
+                                </span>
+                            </label>
+                            @endforeach
+                        </div>
+                    </fieldset>
+                    @endif
+                </div>
             </form>
             @else
             <p class="text-xs text-green-700 dark:text-green-300">Terminado. Solo un supervisor puede volver a abrirlo.</p>
@@ -131,18 +174,29 @@
                         <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
                     @enderror
                 </div>
-                <div class="flex flex-wrap items-end gap-2">
+                <div class="flex flex-wrap items-end gap-2" data-task-hours>
+                    <div class="w-32">
+                        <label for="started_at" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Hora inicial</label>
+                        <input type="time" name="started_at" id="started_at" value="{{ old('started_at') }}" required class="{{ $field }} @error('started_at') border-red-500 @enderror">
+                    </div>
+                    <div class="w-32">
+                        <label for="ended_at" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Hora final</label>
+                        <input type="time" name="ended_at" id="ended_at" value="{{ old('ended_at') }}" required class="{{ $field }} @error('ended_at') border-red-500 @enderror">
+                    </div>
                     <div class="w-28">
-                        <label for="hours" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Horas</label>
-                        <input type="number" name="hours" id="hours" value="{{ old('hours') }}" required min="0.5" max="999" step="0.5" class="{{ $field }} @error('hours') border-red-500 @enderror">
-                        @error('hours')
-                            <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
-                        @enderror
+                        <label for="task_hours" class="block text-xs font-medium text-amber-900 dark:text-amber-100 mb-0.5">Horas</label>
+                        <input type="text" id="task_hours" readonly tabindex="-1" value="—" class="w-full px-2 py-1.5 text-sm font-semibold border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white cursor-not-allowed">
                     </div>
                     <button type="submit" class="inline-flex items-center px-3 py-1.5 bg-amber-700 hover:bg-amber-800 text-white text-sm font-medium rounded-lg">
                         <i class="fas fa-plus mr-2"></i> Agregar tarea
                     </button>
                 </div>
+                @error('started_at')
+                    <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+                @error('ended_at')
+                    <p class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
             </form>
             @endif
         </section>
@@ -419,6 +473,34 @@
                 var names = input.files ? Array.prototype.map.call(input.files, function (file) { return file.name; }) : [];
                 target.textContent = names.length ? names.join(', ') : 'Ningún archivo';
             });
+        });
+        document.querySelectorAll('[data-task-hours]').forEach(function (row) {
+            var start = row.querySelector('[name="started_at"]');
+            var end = row.querySelector('[name="ended_at"]');
+            var output = row.querySelector('#task_hours');
+            var minutes = function (value) {
+                var parts = /^(\d{2}):(\d{2})/.exec(value || '');
+                return parts ? parseInt(parts[1], 10) * 60 + parseInt(parts[2], 10) : null;
+            };
+            var update = function () {
+                var from = minutes(start.value);
+                var to = minutes(end.value);
+                end.setCustomValidity('');
+                if (from === null || to === null) {
+                    output.value = '—';
+                    return;
+                }
+                if (to <= from) {
+                    output.value = '—';
+                    end.setCustomValidity('La hora final debe ser posterior a la hora inicial.');
+                    return;
+                }
+                var hours = Math.round((to - from) / 60 * 100) / 100;
+                output.value = hours.toLocaleString('es-CL', { maximumFractionDigits: 2 }) + ' h';
+            };
+            start.addEventListener('input', update);
+            end.addEventListener('input', update);
+            update();
         });
         @if($errors->any())
         if (typeof swalError === 'function') {

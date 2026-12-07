@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\LicenseAlertService;
+use App\Services\MaintenancePlanService;
 use App\Services\VehicleCirculationAlertService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -87,6 +88,17 @@ class Alert extends Model
     public function isOverdueMaintenance(): bool
     {
         return $this->type === 'mantenimiento_vencido';
+    }
+
+    public function isPlanMaintenance(): bool
+    {
+        return in_array($this->type, MaintenancePlanService::ALERT_TYPES, true);
+    }
+
+    /** Alertas desde las que se puede crear un mantenimiento con los datos ya completos. */
+    public function prefillsMaintenance(): bool
+    {
+        return $this->isOverdueMaintenance() || $this->isPlanMaintenance();
     }
 
     public function usesWeekSnooze(): bool

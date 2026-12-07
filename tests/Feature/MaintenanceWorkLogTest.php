@@ -173,6 +173,20 @@ class MaintenanceWorkLogTest extends TestCase
         $this->assertEquals(3.5, (float) $maintenance->hours_worked);
     }
 
+    public function test_las_horas_salen_de_la_hora_inicial_y_la_final(): void
+    {
+        $this->assertSame(1.75, MaintenanceWorkLog::hoursBetween('08:30', '10:15'));
+        $this->assertSame(0.33, MaintenanceWorkLog::hoursBetween('14:00', '14:20'));
+        $this->assertSame(8.0, MaintenanceWorkLog::hoursBetween('09:00:00', '17:00:00'));
+        $this->assertNull(MaintenanceWorkLog::hoursBetween('10:00', '10:00'));
+        $this->assertNull(MaintenanceWorkLog::hoursBetween('18:00', '08:00'));
+        $this->assertNull(MaintenanceWorkLog::hoursBetween('25:00', '26:00'));
+
+        $log = new MaintenanceWorkLog(['started_at' => '08:30:00', 'ended_at' => '10:15:00']);
+        $this->assertSame('08:30 a 10:15', $log->timeRangeLabel());
+        $this->assertNull((new MaintenanceWorkLog(['hours' => 2]))->timeRangeLabel());
+    }
+
     private function user(string $name): User
     {
         return User::create([

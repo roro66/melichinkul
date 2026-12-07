@@ -86,6 +86,29 @@ class Vehicle extends Model
         return $this->hasMany(VehicleMileageReading::class);
     }
 
+    /** Mayor kilometraje conocido entre la ficha y las lecturas. */
+    public function lastKnownMileage(): float
+    {
+        $lastReading = $this->mileageReadings()->latest('recorded_at')->value('mileage');
+
+        return max((float) ($this->current_mileage ?? 0), (float) ($lastReading ?? 0));
+    }
+
+    public function planItems(): HasMany
+    {
+        return $this->hasMany(MaintenancePlanItem::class);
+    }
+
+    public function planSettings(): HasMany
+    {
+        return $this->hasMany(MaintenancePlanVehicleSetting::class);
+    }
+
+    public function planRecords(): HasMany
+    {
+        return $this->hasMany(MaintenancePlanRecord::class);
+    }
+
     public function latestMileageReading(): HasOne
     {
         return $this->hasOne(VehicleMileageReading::class)->latestOfMany('recorded_at');

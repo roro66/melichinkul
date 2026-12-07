@@ -95,6 +95,14 @@ Route::middleware(['auth'])->group(function () {
     Route::match(['put', 'patch'], '/plantillas/{id}', [\App\Http\Controllers\MaintenanceTemplateController::class, 'update'])->name('plantillas.update')->middleware('permission:maintenances.create');
     Route::delete('/plantillas/{id}', [\App\Http\Controllers\MaintenanceTemplateController::class, 'destroy'])->name('plantillas.destroy')->middleware('permission:maintenances.create');
 
+    // Plan de mantención preventiva (por km o tiempo)
+    Route::get('/plan-mantencion', [\App\Http\Controllers\MaintenancePlanController::class, 'index'])->name('plan-mantencion.index')->middleware('permission:vehicles.view');
+    Route::post('/plan-mantencion/items', [\App\Http\Controllers\MaintenancePlanController::class, 'storeItem'])->name('plan-mantencion.items.store')->middleware('permission:vehicles.edit');
+    Route::put('/plan-mantencion/items/{item}', [\App\Http\Controllers\MaintenancePlanController::class, 'updateItem'])->name('plan-mantencion.items.update')->middleware('permission:vehicles.edit');
+    Route::post('/plan-mantencion/items/{item}/activo', [\App\Http\Controllers\MaintenancePlanController::class, 'toggleItem'])->name('plan-mantencion.items.toggle')->middleware('permission:vehicles.edit');
+    Route::post('/vehiculos/{vehicle}/plan/{item}/ajuste', [\App\Http\Controllers\MaintenancePlanController::class, 'saveSetting'])->name('plan-mantencion.ajuste')->middleware('permission:vehicles.edit');
+    Route::post('/vehiculos/{vehicle}/plan/{item}/realizado', [\App\Http\Controllers\MaintenancePlanController::class, 'storeRecord'])->name('plan-mantencion.realizado')->middleware('permission:vehicles.edit');
+
     // Ítems de checklist de mantenimiento
     Route::get('/checklist', [\App\Http\Controllers\MaintenanceChecklistItemController::class, 'index'])->name('checklist.index')->middleware('permission:maintenances.view');
     Route::get('/checklist/create', [\App\Http\Controllers\MaintenanceChecklistItemController::class, 'create'])->name('checklist.create')->middleware('permission:maintenances.create');

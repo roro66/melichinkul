@@ -9,6 +9,7 @@ use App\Models\Stock;
 use App\Models\User;
 use App\Notifications\CriticalAlertsDigestNotification;
 use App\Services\LicenseAlertService;
+use App\Services\MaintenancePlanService;
 use App\Services\VehicleCirculationAlertService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -95,6 +96,10 @@ class GenerateAlertsCommand extends Command
                 $criticalAlertIds[] = $id;
             }
         }
+
+        [$n, $planCriticalIds] = app(MaintenancePlanService::class)->syncAlerts($today);
+        $count += $n;
+        $criticalAlertIds = array_merge($criticalAlertIds, $planCriticalIds);
 
         // Stock: below minimum or empty
         $stocks = Stock::with('sparePart')->get();

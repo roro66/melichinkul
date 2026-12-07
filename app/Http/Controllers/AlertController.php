@@ -127,7 +127,7 @@ class AlertController extends Controller
                         ? ''
                         : "<button type='button' onclick='closeAlert({$alert->id})' class='text-green-600 dark:text-green-400 hover:text-green-800 dark:hover:text-green-300 cursor-pointer bg-transparent border-none' title='Cerrar'><i class='fas fa-check-circle'></i></button>";
                     $createLink = '';
-                    if ($alert->isOverdueMaintenance() && auth()->user()?->can('maintenances.create')) {
+                    if ($alert->prefillsMaintenance() && auth()->user()?->can('maintenances.create')) {
                         $createHref = route('mantenimientos.create', ['from_alert' => $alert->id]);
                         $createLink = "<a href='{$createHref}' class='text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300' title='Crear mantenimiento'><i class='fas fa-plus-circle'></i></a>";
                     }

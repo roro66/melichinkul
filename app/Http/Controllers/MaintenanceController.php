@@ -14,22 +14,30 @@ use App\Models\MaintenanceWorkLogFile;
 use App\Models\SparePart;
 use App\Models\Stock;
 use App\Models\User;
+use App\Models\MaintenancePlanRecord;
+use App\Models\VehicleMileageReading;
 use App\Models\WorkshopSetting;
 use App\Exports\MaintenancesExport;
 use App\Services\AuditService;
 use App\Services\ExternalWorkService;
+use App\Services\MaintenancePlanService;
 use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class MaintenanceController extends Controller
 {
+    /** Un salto mayor al cerrar suele ser un dígito de más. */
+    private const MAX_KM_JUMP_ON_CLOSE = 50000;
+
     public function __construct(
-        protected AuditService $audit
+        protected AuditService $audit,
+        protected MaintenancePlanService $maintenancePlan
     ) {}
 
     public function calendario(Request $request)
@@ -280,7 +288,12 @@ class MaintenanceController extends Controller
         $maintenance->load($workWith);
         $spareParts = SparePart::where('active', true)->orderBy('code')->get();
 
-        return view('mantenimientos.registrar-trabajo', compact('maintenance', 'spareParts'));
+        $lastKnownMileage = $maintenance->vehicle?->lastKnownMileage() ?? 0;
+        $planRows = $maintenance->vehicle && Schema::hasTable('maintenance_plan_items')
+            ? $this->maintenancePlan->applicableItems($maintenance->vehicle)
+            : collect();
+
+        return view('mantenimientos.registrar-trabajo', compact('maintenance', 'spareParts', 'lastKnownMileage', 'planRows'));
     }
 
     public function storeRegistrarTrabajo(Request $request, Maintenance $maintenance)
@@ -386,21 +399,31 @@ class MaintenanceController extends Controller
 
         $validated = $request->validate([
             'body' => ['required', 'string', 'max:5000'],
-            'hours' => ['required', 'numeric', 'min:0.5', 'max:999'],
+            'started_at' => ['required', 'date_format:H:i'],
+            'ended_at' => ['required', 'date_format:H:i'],
         ], [
             'body.required' => 'Escribe la tarea.',
-            'hours.required' => 'Indica las horas de la tarea.',
-            'hours.numeric' => 'Las horas deben ser un número.',
-            'hours.min' => 'Las horas deben ser al menos media hora.',
-            'hours.max' => 'Las horas no pueden pasar de 999.',
+            'started_at.required' => 'Indica la hora inicial.',
+            'started_at.date_format' => 'La hora inicial debe tener el formato HH:MM.',
+            'ended_at.required' => 'Indica la hora final.',
+            'ended_at.date_format' => 'La hora final debe tener el formato HH:MM.',
         ]);
+
+        $hours = MaintenanceWorkLog::hoursBetween($validated['started_at'], $validated['ended_at']);
+        if ($hours === null) {
+            throw ValidationException::withMessages([
+                'ended_at' => 'La hora final debe ser posterior a la hora inicial.',
+            ]);
+        }
 
         $log = MaintenanceWorkLog::create([
             'maintenance_id' => $maintenance->id,
             'user_id' => $request->user()->id,
             'situation' => null,
             'body' => trim($validated['body']),
-            'hours' => $validated['hours'],
+            'hours' => $hours,
+            'started_at' => $validated['started_at'],
+            'ended_at' => $validated['ended_at'],
             'hourly_rate' => WorkshopSetting::hourlyRate(),
             'external_part' => null,
             'external_cost' => 0,
@@ -420,6 +443,9 @@ class MaintenanceController extends Controller
                 'work_log_id' => $log->id,
                 'situation' => $log->situation,
                 'body' => $log->body,
+                'started_at' => $log->started_at,
+                'ended_at' => $log->ended_at,
+                'hours' => $log->hours,
                 'spare_part_id' => $log->spare_part_id,
                 'part_note' => $log->part_note,
                 'created_at' => $log->created_at?->toIso8601String(),
@@ -571,6 +597,11 @@ class MaintenanceController extends Controller
 
         $validated = $request->validate([
             'status' => ['required', 'in:recien_ingresado,en_reparacion,pendiente_repuestos,terminado'],
+            'closing_mileage' => ['required_if:status,terminado', 'nullable', 'string', 'max:20'],
+            'plan_item_ids' => ['nullable', 'array'],
+            'plan_item_ids.*' => ['integer'],
+        ], [
+            'closing_mileage.required_if' => 'Ingrese el kilometraje del vehículo para terminar el mantenimiento.',
         ]);
 
         $status = $validated['status'];
@@ -578,22 +609,91 @@ class MaintenanceController extends Controller
         if ($status === 'en_reparacion' && $maintenance->start_date === null) {
             $data['start_date'] = now()->toDateString();
         }
+
+        $closingKm = null;
+        $planItems = collect();
         if ($status === 'terminado') {
+            $vehicle = $maintenance->vehicle;
+            $closingKm = $this->parseChileanAmount($validated['closing_mileage'] ?? '');
+            if ($closingKm === null || $closingKm <= 0) {
+                throw ValidationException::withMessages(['closing_mileage' => 'Ingrese un kilometraje válido.']);
+            }
+            if ($vehicle) {
+                $lastKnown = $vehicle->lastKnownMileage();
+                if ($closingKm < $lastKnown) {
+                    throw ValidationException::withMessages([
+                        'closing_mileage' => 'El kilometraje no puede ser menor al último registrado ('.number_format($lastKnown, 0, ',', '.').' km).',
+                    ]);
+                }
+                if ($lastKnown > 0 && $closingKm - $lastKnown > self::MAX_KM_JUMP_ON_CLOSE) {
+                    throw ValidationException::withMessages([
+                        'closing_mileage' => 'El kilometraje supera en más de '.number_format(self::MAX_KM_JUMP_ON_CLOSE, 0, ',', '.').' km al último registrado ('.number_format($lastKnown, 0, ',', '.').' km). Revise el número.',
+                    ]);
+                }
+
+                $selected = array_map('intval', $validated['plan_item_ids'] ?? []);
+                if ($selected !== [] && Schema::hasTable('maintenance_plan_items')) {
+                    $planItems = $this->maintenancePlan->applicableItems($vehicle)
+                        ->pluck('item')
+                        ->filter(fn ($item) => in_array($item->id, $selected, true))
+                        ->values();
+                }
+            }
+
             $data['end_date'] = now()->toDateString();
             $data['closed_at'] = now();
             $data['closed_by'] = $request->user()->id;
+            $data['mileage_at_maintenance'] = $closingKm;
         }
 
-        $maintenance->update($data);
-        $maintenance->syncCalculatedCosts();
+        DB::transaction(function () use ($maintenance, $data, $closingKm, $planItems, $request) {
+            $maintenance->update($data);
+            $maintenance->syncCalculatedCosts();
 
+            $vehicle = $maintenance->vehicle;
+            if ($closingKm === null || ! $vehicle) {
+                return;
+            }
+
+            $today = now()->startOfDay();
+            VehicleMileageReading::updateOrCreate(
+                ['vehicle_id' => $vehicle->id, 'recorded_at' => $today->toDateString()],
+                [
+                    'mileage' => $closingKm,
+                    'recorded_by' => $request->user()->id,
+                    'notes' => 'Cierre del mantenimiento #'.$maintenance->id,
+                ]
+            );
+            $vehicle->update([
+                'current_mileage' => $closingKm,
+                'mileage_updated_at' => $today,
+            ]);
+
+            foreach ($planItems as $item) {
+                $this->maintenancePlan->recordDone(
+                    $vehicle,
+                    $item,
+                    $today,
+                    (float) $closingKm,
+                    $maintenance->id,
+                    $request->user()->id,
+                    'Mantenimiento #'.$maintenance->id
+                );
+            }
+        });
+
+        $auditValues = ['status' => $status];
+        if ($closingKm !== null) {
+            $auditValues['mileage_at_maintenance'] = $closingKm;
+            $auditValues['plan_items'] = $planItems->pluck('name')->all();
+        }
         $this->audit->log(
             'update_maintenance_status',
             'Maintenance',
             $maintenance->id,
             'Estado del mantenimiento #'.$maintenance->id.' cambiado a '.$status,
             null,
-            ['status' => $status]
+            $auditValues
         );
 
         return redirect()
@@ -621,6 +721,10 @@ class MaintenanceController extends Controller
             'reopened_at' => now(),
             'reopen_reason' => trim($validated['reopen_reason']),
         ]);
+
+        if (Schema::hasTable('maintenance_plan_records')) {
+            MaintenancePlanRecord::query()->where('maintenance_id', $maintenance->id)->delete();
+        }
 
         MaintenanceWorkLog::create([
             'maintenance_id' => $maintenance->id,

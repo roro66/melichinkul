@@ -6,7 +6,9 @@ use App\Models\Alert;
 use App\Models\AuditLog;
 use App\Models\Driver;
 use App\Models\Maintenance;
+use App\Models\MaintenancePlanItem;
 use App\Models\User;
+use App\Models\Vehicle;
 use Illuminate\Support\Facades\Schema;
 
 class OverdueMaintenancePrefill
@@ -32,6 +34,9 @@ class OverdueMaintenancePrefill
     public static function forAlert(int $alertId): ?array
     {
         $alert = Alert::query()->find($alertId);
+        if ($alert && $alert->isPlanMaintenance()) {
+            return self::forPlanAlert($alert);
+        }
         if (! $alert || ! $alert->isOverdueMaintenance()) {
             return null;
         }
@@ -100,6 +105,38 @@ class OverdueMaintenancePrefill
             'assigned_driver_id' => self::activeDriverId($driverId),
             'observations' => '',
             'notice' => $notice,
+        ];
+    }
+
+    /**
+     * Preventivo a partir de una alerta del plan de mantención (próxima o vencida).
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function forPlanAlert(Alert $alert): ?array
+    {
+        $item = MaintenancePlanItem::query()->find($alert->metadata['plan_item_id'] ?? null);
+        $vehicle = $alert->vehicle_id ? Vehicle::query()->find($alert->vehicle_id) : null;
+        if (! $item || ! $vehicle) {
+            return null;
+        }
+
+        $description = $item->name.($item->description ? "\n".$item->description : '');
+        $entry = trim((string) $alert->message) ?: 'Mantención del plan: '.$item->name.'.';
+
+        return [
+            'vehicle_id' => (string) $vehicle->id,
+            'type' => 'preventive',
+            'priority' => $alert->type === 'mantencion_vencida' ? 'alta' : 'media',
+            'scheduled_date' => now()->toDateString(),
+            'entry_reason' => $entry,
+            'work_description' => $description,
+            'workshop_supplier' => '',
+            'responsible_technician_id' => '',
+            'support_technician_ids' => [],
+            'assigned_driver_id' => self::activeDriverId($vehicle->current_driver_id),
+            'observations' => '',
+            'notice' => 'Datos del plan de mantención: '.$item->name.'. Al cerrar el trabajo, marque el ítem como realizado.',
         ];
     }
 

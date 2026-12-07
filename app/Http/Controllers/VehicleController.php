@@ -187,7 +187,13 @@ class VehicleController extends Controller
             ->limit(5)
             ->get();
 
-        return view('vehiculos.show', compact('vehicle', 'stats', 'upcomingMaintenances'));
+        $planRows = \Illuminate\Support\Facades\Schema::hasTable('maintenance_plan_items')
+            ? app(\App\Services\MaintenancePlanService::class)->forVehicle($vehicle, null, true)
+            : collect();
+        $generalPlanItems = $planRows->filter(fn (array $row) => $row['item']->isGeneral());
+        $ownPlanItems = $planRows->reject(fn (array $row) => $row['item']->isGeneral());
+
+        return view('vehiculos.show', compact('vehicle', 'stats', 'upcomingMaintenances', 'generalPlanItems', 'ownPlanItems'));
     }
 
     /** Kilómetros entre alineaciones/balanceo (para calcular próxima). */

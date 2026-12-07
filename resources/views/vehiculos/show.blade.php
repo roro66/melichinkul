@@ -3,7 +3,7 @@
 @section('title', 'Ficha del Vehículo - ' . $vehicle->license_plate)
 
 @section('content')
-<div class="space-y-6" x-data="{ activeTab: 'resumen', selectedAlertId: null, selectedAlertType: '', showSnoozeModal: false, get isWeekSnooze() { return ['licencia_por_vencer', 'licencia_vencida', 'documento_circulacion_por_vencer', 'documento_circulacion_vencido'].includes(this.selectedAlertType) } }">
+<div class="space-y-6" x-data="{ activeTab: @js(old('_tab', session('vehicle_tab', request('tab') === 'plan' ? 'plan' : 'resumen'))), selectedAlertId: null, selectedAlertType: '', showSnoozeModal: false, get isWeekSnooze() { return ['licencia_por_vencer', 'licencia_vencida', 'documento_circulacion_por_vencer', 'documento_circulacion_vencido'].includes(this.selectedAlertType) } }">
     <!-- Header -->
     <div class="flex justify-between items-center">
         <div>
@@ -54,6 +54,17 @@
                     class="whitespace-nowrap py-4 px-5 border-b-2 font-medium text-base transition-colors duration-150">
                     <i class="fas fa-wrench mr-2"></i> Mantenimientos
                     <span class="ml-2 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 px-2.5 py-1 rounded text-sm">{{ $vehicle->maintenances->count() }}</span>
+                </button>
+                @php
+                    $planDueCount = $generalPlanItems->concat($ownPlanItems)->whereIn('status', ['vencido', 'proximo'])->count();
+                @endphp
+                <button @click="activeTab = 'plan'" 
+                    :class="activeTab === 'plan' ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300'"
+                    class="whitespace-nowrap py-4 px-5 border-b-2 font-medium text-base transition-colors duration-150">
+                    <i class="fas fa-calendar-check mr-2"></i> Plan de mantención
+                    @if($planDueCount > 0)
+                        <span class="ml-2 bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300 px-2.5 py-1 rounded text-sm">{{ $planDueCount }}</span>
+                    @endif
                 </button>
                 <button @click="activeTab = 'estadisticas'" 
                     :class="activeTab === 'estadisticas' ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300'"
@@ -300,6 +311,11 @@
                 @endif
             </div>
 
+            <!-- Pestaña: Plan de mantención -->
+            <div x-show="activeTab === 'plan'" style="display: none" class="space-y-4">
+                @include('vehiculos.partials.plan-mantencion')
+            </div>
+
             <!-- Pestaña: Estadísticas -->
             <div x-show="activeTab === 'estadisticas'" class="space-y-6 vehicle-stats-tab">
                 <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Estadísticas de Gasto</h3>
@@ -525,7 +541,7 @@
                                             @endif
                                         </td>
                                         <td class="px-6 py-4 text-right">
-                                            @if($alert->isOverdueMaintenance())
+                                            @if($alert->prefillsMaintenance())
                                                 @can('maintenances.create')
                                                     <a href="{{ route('mantenimientos.create', ['from_alert' => $alert->id]) }}" class="text-indigo-600 dark:text-indigo-400 hover:underline mr-3" title="Crear un mantenimiento con los datos de este">Crear mantenimiento</a>
                                                 @endcan

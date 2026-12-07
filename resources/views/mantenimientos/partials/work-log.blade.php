@@ -15,7 +15,7 @@
                 </span>
                 @endif
                 @if((float) $log->hours > 0)
-                <span>{{ rtrim(rtrim(number_format((float) $log->hours, 2, ',', '.'), '0'), ',') }} h</span>
+                <span>@if($log->timeRangeLabel()){{ $log->timeRangeLabel() }} · @endif{{ rtrim(rtrim(number_format((float) $log->hours, 2, ',', '.'), '0'), ',') }} h</span>
                 @endif
             </div>
             <p class="mt-1 text-sm text-gray-900 dark:text-white whitespace-pre-wrap">{{ $log->body }}</p>

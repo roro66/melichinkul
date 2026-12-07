@@ -32,6 +32,8 @@ class MaintenanceWorkLog extends Model
         'situation',
         'body',
         'hours',
+        'started_at',
+        'ended_at',
         'hourly_rate',
         'spare_part_id',
         'part_note',
@@ -55,6 +57,35 @@ class MaintenanceWorkLog extends Model
     public function laborAmount(): int
     {
         return (int) round(((float) $this->hours) * (int) $this->hourly_rate);
+    }
+
+    /** Horas entre dos horas del mismo día (HH:MM). Null si la final no es posterior a la inicial. */
+    public static function hoursBetween(string $start, string $end): ?float
+    {
+        $toMinutes = static function (string $time): ?int {
+            if (! preg_match('/^([01]\d|2[0-3]):([0-5]\d)(:[0-5]\d)?$/', $time, $parts)) {
+                return null;
+            }
+
+            return ((int) $parts[1]) * 60 + (int) $parts[2];
+        };
+
+        $from = $toMinutes($start);
+        $to = $toMinutes($end);
+        if ($from === null || $to === null || $to <= $from) {
+            return null;
+        }
+
+        return round(($to - $from) / 60, 2);
+    }
+
+    public function timeRangeLabel(): ?string
+    {
+        if (! $this->started_at || ! $this->ended_at) {
+            return null;
+        }
+
+        return substr((string) $this->started_at, 0, 5).' a '.substr((string) $this->ended_at, 0, 5);
     }
 
     public function isReopen(): bool
