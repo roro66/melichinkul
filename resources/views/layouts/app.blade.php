@@ -1163,7 +1163,7 @@
         };
         window.showCirculationReminder = function (payload) {
             window.showReminderModal(payload, {
-                storageKey: 'melichinkul-circulation-reminder-slot',
+                storageKey: 'melichinkul-circulation-reminder-slot-v2',
                 defaultTitle: 'Documentos de circulación por vencer',
                 subjectLabel: 'vehículos',
                 itemsLabel: 'documentos',
