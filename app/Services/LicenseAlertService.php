@@ -161,7 +161,7 @@ class LicenseAlertService
 
     /**
      * @param  Collection<int, Alert>  $alerts
-     * @return list<array{title: string, message: string|null, due_date: string|null, url: string}>
+     * @return list<array{title: string, message: string|null, due_date: string|null, url: string, subject: string|null, subject_note: string|null, detail: string|null, expired: bool, days: int|null}>
      */
     public function reminderItems(Collection $alerts): array
     {
@@ -169,12 +169,18 @@ class LicenseAlertService
             ->unique(fn (Alert $alert) => (string) ($alert->metadata['driver_id'] ?? 'alert-'.$alert->id))
             ->map(function (Alert $alert) {
                 $driverId = $alert->metadata['driver_id'] ?? null;
+                $days = $alert->due_date ? (int) Carbon::today()->diffInDays($alert->due_date, false) : null;
 
                 return [
                     'title' => $alert->title,
                     'message' => $alert->message,
                     'due_date' => $alert->due_date?->format('d/m/Y'),
                     'url' => $driverId ? route('conductores.edit', $driverId) : route('alerts.index'),
+                    'subject' => $alert->metadata['driver_name'] ?? null,
+                    'subject_note' => $alert->vehicle?->license_plate,
+                    'detail' => 'Licencia de conducir',
+                    'expired' => $alert->type === 'licencia_vencida' || ($days !== null && $days < 0),
+                    'days' => $days,
                 ];
             })
             ->values()

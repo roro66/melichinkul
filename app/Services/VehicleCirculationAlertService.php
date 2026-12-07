@@ -104,13 +104,16 @@ class VehicleCirculationAlertService
 
     /**
      * @param  Collection<int, Alert>  $alerts
-     * @return list<array{title: string, message: string|null, due_date: string|null, url: string}>
+     * @return list<array{title: string, message: string|null, due_date: string|null, url: string, subject: string|null, subject_note: string|null, detail: string|null, expired: bool, days: int|null}>
      */
     public function reminderItems(Collection $alerts): array
     {
         return $alerts
             ->unique(fn (Alert $alert) => (string) ($alert->metadata['key'] ?? 'alert-'.$alert->id))
             ->map(function (Alert $alert) {
+                $vehicle = $alert->vehicle;
+                $days = $alert->due_date ? (int) Carbon::today()->diffInDays($alert->due_date, false) : null;
+
                 return [
                     'title' => $alert->title,
                     'message' => $alert->message,
@@ -118,10 +121,27 @@ class VehicleCirculationAlertService
                     'url' => $alert->vehicle_id
                         ? route('vehiculos.show', $alert->vehicle_id)
                         : route('alerts.index'),
+                    'subject' => $vehicle?->license_plate ?? ($alert->metadata['license_plate'] ?? null),
+                    'subject_note' => $vehicle ? self::brandModel((string) $vehicle->brand, (string) $vehicle->model) : null,
+                    'detail' => $alert->metadata['document_name'] ?? null,
+                    'expired' => $alert->type === 'documento_circulacion_vencido' || ($days !== null && $days < 0),
+                    'days' => $days,
                 ];
             })
             ->values()
             ->all();
+    }
+
+    /** Varios vehículos tienen la marca repetida en el modelo ("Partner Partner"). */
+    private static function brandModel(string $brand, string $model): string
+    {
+        $brand = trim($brand);
+        $model = trim($model);
+        if ($brand === '' || str_starts_with(mb_strtolower($model), mb_strtolower($brand))) {
+            return $model;
+        }
+
+        return trim($brand.' '.$model);
     }
 
     /**

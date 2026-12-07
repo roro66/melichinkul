@@ -1093,24 +1093,65 @@
     @auth
     @if (auth()->user()->isAdministrator())
     <script>
-        window.showCirculationReminder = function (payload) {
+        /**
+         * Aviso de documentos o licencias: una fila por vehículo o conductor, ancho y con scroll propio.
+         * options: storageKey, defaultTitle, subjectLabel, itemsLabel, feminine.
+         */
+        window.showReminderModal = function (payload, options) {
             if (!payload || !payload.slot || !window.Swal) return;
-            const storageKey = 'melichinkul-circulation-reminder-slot';
-            if (localStorage.getItem(storageKey) === payload.slot) return;
-            localStorage.setItem(storageKey, payload.slot);
+            if (localStorage.getItem(options.storageKey) === payload.slot) return;
+            localStorage.setItem(options.storageKey, payload.slot);
             const escapeHtml = function (value) {
-                return String(value || '').replace(/[&<>"']/g, function (ch) {
+                return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
                     return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
                 });
             };
-            const items = (payload.items || []).map(function (item) {
-                const href = escapeHtml(item.url || payload.url || '/alertas');
-                return '<li style="margin-top:8px"><a href="' + href + '"><strong>' + escapeHtml(item.title) + '</strong></a><br>' + escapeHtml(item.message) + '</li>';
+            const items = payload.items || [];
+            const groups = [];
+            const byKey = {};
+            items.forEach(function (item) {
+                const key = item.subject || item.title || '';
+                if (!byKey[key]) {
+                    byKey[key] = { subject: item.subject || item.title, note: item.subject_note, url: item.url || payload.url || '/alertas', items: [] };
+                    groups.push(byKey[key]);
+                }
+                byKey[key].items.push(item);
+            });
+            const expiredCount = items.filter(function (item) { return item.expired; }).length;
+            const soonCount = items.length - expiredCount;
+            const chip = function (item) {
+                if (!item.detail) {
+                    return '<div style="font-size:.85rem">' + escapeHtml(item.message || item.title) + '</div>';
+                }
+                const expired = !!item.expired;
+                let when = item.due_date ? (expired ? 'venció ' : 'vence ') + item.due_date : '';
+                if (!expired && item.days != null) {
+                    when += item.days === 0 ? ' (hoy)' : ' (' + item.days + (item.days === 1 ? ' día)' : ' días)');
+                }
+                const style = expired
+                    ? 'background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.45);color:#b91c1c'
+                    : 'background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.5);color:#92400e';
+                return '<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 10px;border-radius:9999px;font-size:.82rem;white-space:nowrap;' + style + '">'
+                    + '<strong>' + escapeHtml(item.detail) + '</strong>' + (when ? ' · ' + escapeHtml(when) : '') + '</span>';
+            };
+            const rows = groups.map(function (group) {
+                return '<tr style="border-top:1px solid rgba(148,163,184,.35)">'
+                    + '<td style="padding:8px 12px 8px 0;vertical-align:top;white-space:nowrap">'
+                    + '<a href="' + escapeHtml(group.url) + '" style="font-weight:600;color:#4f46e5">' + escapeHtml(group.subject) + '</a>'
+                    + (group.note ? '<div style="font-size:.78rem;opacity:.75">' + escapeHtml(group.note) + '</div>' : '')
+                    + '</td><td style="padding:6px 0;vertical-align:top">' + group.items.map(chip).join('') + '</td></tr>';
             }).join('');
+            const summary = items.length + ' ' + options.itemsLabel + (groups.length > 1 ? ' en ' + groups.length + ' ' + options.subjectLabel : '')
+                + ': ' + [expiredCount ? expiredCount + ' ' + (options.feminine ? 'vencida' : 'vencido') + (expiredCount === 1 ? '' : 's') : '', soonCount ? soonCount + ' por vencer' : ''].filter(Boolean).join(' y ') + '.';
             window.Swal.fire({
                 icon: 'warning',
-                title: payload.title || 'Documentos de circulación por vencer',
-                html: '<p style="text-align:left">' + escapeHtml(payload.message) + '</p><ul style="text-align:left;margin-top:12px;padding-left:1.1rem">' + items + '</ul>',
+                title: payload.title || options.defaultTitle,
+                width: 'min(960px, 96vw)',
+                html: '<div style="text-align:left">'
+                    + '<p style="font-weight:600;margin:0 0 4px">' + escapeHtml(summary) + '</p>'
+                    + '<p style="font-size:.85rem;opacity:.8;margin:0 0 10px">' + escapeHtml(payload.message) + '</p>'
+                    + '<div style="max-height:55vh;overflow:auto"><table style="width:100%;border-collapse:collapse">' + rows + '</table></div>'
+                    + '</div>',
                 confirmButtonText: 'Ver alertas',
                 showCancelButton: true,
                 cancelButtonText: 'Entendido',
@@ -1118,6 +1159,14 @@
                 if (result.isConfirmed && payload.url) {
                     window.location.href = payload.url;
                 }
+            });
+        };
+        window.showCirculationReminder = function (payload) {
+            window.showReminderModal(payload, {
+                storageKey: 'melichinkul-circulation-reminder-slot',
+                defaultTitle: 'Documentos de circulación por vencer',
+                subjectLabel: 'vehículos',
+                itemsLabel: 'documentos',
             });
         };
         document.addEventListener('DOMContentLoaded', function () {

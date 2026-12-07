@@ -12,6 +12,16 @@ function escapeHtml(value) {
 }
 
 function showLicenseReminder(payload) {
+    if (window.showReminderModal) {
+        window.showReminderModal(payload, {
+            storageKey: 'melichinkul-license-reminder-slot',
+            defaultTitle: 'Licencias de conducir por vencer',
+            subjectLabel: 'conductores',
+            itemsLabel: 'licencias',
+            feminine: true,
+        });
+        return;
+    }
     if (!payload || !payload.slot || !window.Swal) return;
     const storageKey = 'melichinkul-license-reminder-slot';
     if (localStorage.getItem(storageKey) === payload.slot) return;
