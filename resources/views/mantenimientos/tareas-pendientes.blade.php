@@ -42,6 +42,9 @@
                         <td class="px-4 py-3 text-sm">
                             <span class="font-medium text-gray-900 dark:text-white">{{ $m->vehicle->license_plate ?? '—' }}</span>
                             <span class="block text-xs text-gray-500">{{ $m->vehicle->brand ?? '' }} {{ $m->vehicle->model ?? '' }}</span>
+                            @if($m->entry_reason)
+                            <span class="block mt-1 min-w-[200px] max-w-xs text-sm text-gray-800 dark:text-gray-200" title="{{ $m->entry_reason }}"><span class="font-semibold">Motivo:</span> {{ \Illuminate\Support\Str::limit($m->entry_reason, 120) }}</span>
+                            @endif
                         </td>
                         <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ __('mantenimiento.types.' . $m->type, [], 'es') }}</td>
                         <td class="px-4 py-3 text-sm">
