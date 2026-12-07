@@ -21,6 +21,18 @@ return [
         'cancelled' => 'Cancelado',
     ],
 
+    'mechanic_statuses' => [
+        'recien_ingresado' => 'Pendiente',
+        'en_reparacion' => 'En reparación',
+        'pendiente_repuestos' => 'Pendiente Repuestos',
+        'terminado' => 'Terminado',
+        'scheduled' => 'Pendiente',
+        'in_progress' => 'En reparación',
+        'completed' => 'Terminado',
+        'pending_approval' => 'En reparación',
+        'cancelled' => 'Cancelado',
+    ],
+
     'priorities' => [
         'alta' => 'Alta',
         'media' => 'Media',

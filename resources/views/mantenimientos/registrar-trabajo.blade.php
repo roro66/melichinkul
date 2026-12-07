@@ -25,16 +25,16 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             @if(! $maintenance->isClosed())
-            <form action="{{ route('mantenimientos.estado', $maintenance) }}" method="POST" class="flex items-center gap-2">
+            <form action="{{ route('mantenimientos.estado', $maintenance) }}" method="POST" class="flex items-center gap-3">
                 @csrf
-                <label for="status" class="text-xs font-medium text-gray-600 dark:text-gray-300">Estado</label>
-                <select name="status" id="status" class="{{ $field }} w-auto">
-                    <option value="recien_ingresado" @selected($maintenance->status === 'recien_ingresado')>Recién ingresado</option>
+                <label for="status" class="text-lg font-medium text-gray-600 dark:text-gray-300">Estado</label>
+                <select name="status" id="status" class="w-auto px-3 py-2.5 text-xl border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                    <option value="recien_ingresado" @selected($maintenance->status === 'recien_ingresado')>Pendiente</option>
                     <option value="en_reparacion" @selected($maintenance->status === 'en_reparacion')>En reparación</option>
                     <option value="pendiente_repuestos" @selected($maintenance->status === 'pendiente_repuestos')>Pendiente Repuestos</option>
                     <option value="terminado">Terminado</option>
                 </select>
-                <button type="submit" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg">Guardar</button>
+                <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xl font-medium rounded-lg">Guardar</button>
             </form>
             @else
             <p class="text-xs text-green-700 dark:text-green-300">Terminado. Solo un supervisor puede volver a abrirlo.</p>
@@ -66,7 +66,7 @@
             <span class="font-medium">{{ $maintenance->createdBy?->displayName() ?: 'No registrado' }}</span>
             · {{ __('mantenimiento.types.' . $maintenance->type, [], 'es') }}
             · {{ $maintenance->priorityLabel() }}
-            · {{ __('mantenimiento.statuses.' . $maintenance->status, [], 'es') }}
+            · {{ __('mantenimiento.mechanic_statuses.' . $maintenance->status, [], 'es') }}
             · {{ $maintenance->scheduled_date?->format('d/m/Y') ?? 'Sin fecha' }}
             · {{ $maintenance->responsibleTechnician?->displayName() ?: 'Sin técnico' }}
             @if($maintenance->relationLoaded('supportTechnicians') && $maintenance->supportTechnicians->isNotEmpty())

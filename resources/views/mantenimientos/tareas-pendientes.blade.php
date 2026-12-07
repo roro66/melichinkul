@@ -46,7 +46,7 @@
                         <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">{{ __('mantenimiento.types.' . $m->type, [], 'es') }}</td>
                         <td class="px-4 py-3 text-sm">
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {{ $m->priorityColorClasses() }}">{{ $m->priorityLabel() }}</span>
-                            <span class="block mt-1">{{ __('mantenimiento.statuses.' . $m->status, [], 'es') }}</span>
+                            <span class="block mt-1">{{ __('mantenimiento.mechanic_statuses.' . $m->status, [], 'es') }}</span>
                             @if($m->waitingLabel())
                             <span class="block mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">{{ $m->waitingLabel() }}</span>
                             @endif
