@@ -50,6 +50,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/kilometraje/grafico-comparar', [\App\Http\Controllers\MileageController::class, 'chartDataCompare'])->name('kilometraje.chart.compare')->middleware('permission:mileage.view');
 
     // Módulo Mantenimientos
+    Route::get('/tablero', fn () => view('tablero.index'))->name('tablero.index')->middleware('permission:maintenances.view');
     Route::get('/mantenimientos', [\App\Http\Controllers\MaintenanceController::class, 'index'])->name('mantenimientos.index')->middleware('permission:maintenances.view');
     Route::get('/mantenimientos/calendario', [\App\Http\Controllers\MaintenanceController::class, 'calendario'])->name('mantenimientos.calendario')->middleware('permission:maintenances.view');
     Route::get('/mantenimientos/tareas-pendientes', [\App\Http\Controllers\MaintenanceController::class, 'pendingTasks'])->name('mantenimientos.tareas-pendientes')->middleware('permission:maintenances.pending_tasks');
@@ -66,6 +67,8 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/mantenimientos/{maintenance}/archivos/{attachment}', [\App\Http\Controllers\MaintenanceController::class, 'destroyAttachment'])->name('mantenimientos.archivos.destroy');
     Route::post('/mantenimientos/{maintenance}/mecanicos-apoyo', [\App\Http\Controllers\MaintenanceController::class, 'updateSupportTechnicians'])->name('mantenimientos.mecanicos-apoyo')->middleware('permission:maintenances.edit');
     Route::post('/mantenimientos/{maintenance}/estado', [\App\Http\Controllers\MaintenanceController::class, 'updateStatus'])->name('mantenimientos.estado')->middleware('permission:maintenances.record_work');
+    Route::post('/mantenimientos/{maintenance}/pedir-decision', [\App\Http\Controllers\MaintenanceController::class, 'requestDecision'])->name('mantenimientos.pedir-decision');
+    Route::post('/mantenimientos/{maintenance}/decidir', [\App\Http\Controllers\MaintenanceController::class, 'decide'])->name('mantenimientos.decidir');
     Route::post('/mantenimientos/{maintenance}/reabrir', [\App\Http\Controllers\MaintenanceController::class, 'reopen'])->name('mantenimientos.reabrir');
     Route::post('/mantenimientos/{maintenance}/registrar-trabajo/repuestos', [\App\Http\Controllers\MaintenanceController::class, 'addSparePartTechnician'])->name('mantenimientos.registrar-trabajo.repuestos.add')->middleware('permission:maintenances.record_work');
     Route::delete('/mantenimientos/{maintenance}/registrar-trabajo/repuestos/{pivotId}', [\App\Http\Controllers\MaintenanceController::class, 'removeSparePartTechnician'])->name('mantenimientos.registrar-trabajo.repuestos.remove')->middleware('permission:maintenances.record_work');

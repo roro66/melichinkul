@@ -19,7 +19,9 @@ use App\Models\VehicleMileageReading;
 use App\Models\WorkshopSetting;
 use App\Exports\MaintenancesExport;
 use App\Services\AuditService;
+use App\Notifications\MaintenancePendingDecisionNotification;
 use App\Services\ExternalWorkService;
+use App\Services\MaintenanceDecisionService;
 use App\Services\MaintenancePlanService;
 use Yajra\DataTables\Facades\DataTables;
 use Maatwebsite\Excel\Facades\Excel;
@@ -34,6 +36,11 @@ class MaintenanceController extends Controller
 {
     /** Un salto mayor al cerrar suele ser un dígito de más. */
     private const MAX_KM_JUMP_ON_CLOSE = 50000;
+
+    private const DECISION_REQUEST_RULES = [
+        'decision_reason' => ['required_if:status,pendiente_decision', 'nullable', 'string', 'max:2000'],
+        'estimated_repair_cost' => ['nullable', 'string', 'max:20'],
+    ];
 
     public function __construct(
         protected AuditService $audit,
@@ -591,18 +598,33 @@ class MaintenanceController extends Controller
         return redirect()->back()->with('success', 'Archivo eliminado.');
     }
 
-    public function updateStatus(Request $request, Maintenance $maintenance)
+    public function updateStatus(Request $request, Maintenance $maintenance, MaintenanceDecisionService $decisions)
     {
         $this->assertTechnicianCanRecordWork($request, $maintenance);
+        if ($maintenance->isPendingDecision()) {
+            return redirect()
+                ->route('mantenimientos.registrar-trabajo', $maintenance)
+                ->with('error', 'Este mantenimiento espera la decisión de un administrador o supervisor.');
+        }
 
         $validated = $request->validate([
-            'status' => ['required', 'in:recien_ingresado,en_reparacion,pendiente_repuestos,terminado'],
+            'status' => ['required', 'in:recien_ingresado,en_reparacion,pendiente_repuestos,pendiente_decision,terminado'],
             'closing_mileage' => ['required_if:status,terminado', 'nullable', 'string', 'max:20'],
             'plan_item_ids' => ['nullable', 'array'],
             'plan_item_ids.*' => ['integer'],
+            ...self::DECISION_REQUEST_RULES,
         ], [
             'closing_mileage.required_if' => 'Ingrese el kilometraje del vehículo para terminar el mantenimiento.',
+            'decision_reason.required_if' => 'Explique qué hay que decidir y por qué.',
         ]);
+
+        if ($validated['status'] === 'pendiente_decision') {
+            $this->markPendingDecision($request, $maintenance, $validated, $decisions);
+
+            return redirect()
+                ->route('mantenimientos.registrar-trabajo', $maintenance)
+                ->with('success', 'Quedó pendiente de decisión. Se avisó a administración y supervisión.');
+        }
 
         $status = $validated['status'];
         $data = ['status' => $status];
@@ -699,6 +721,97 @@ class MaintenanceController extends Controller
         return redirect()
             ->route('mantenimientos.registrar-trabajo', $maintenance)
             ->with('success', $status === 'terminado' ? 'Mantenimiento terminado.' : 'Estado actualizado.');
+    }
+
+    public function requestDecision(Request $request, Maintenance $maintenance, MaintenanceDecisionService $decisions)
+    {
+        $this->assertCanManageRecords($request);
+        if ($maintenance->isClosed() || $maintenance->isPendingDecision()) {
+            return redirect()->back()->with('error', 'Este mantenimiento no puede quedar pendiente de decisión.');
+        }
+
+        $validated = $request->validate([
+            'decision_reason' => ['required', 'string', 'max:2000'],
+            'estimated_repair_cost' => self::DECISION_REQUEST_RULES['estimated_repair_cost'],
+        ], [
+            'decision_reason.required' => 'Explique qué hay que decidir y por qué.',
+        ]);
+
+        $this->markPendingDecision($request, $maintenance, $validated, $decisions);
+
+        return redirect()
+            ->route('mantenimientos.show', $maintenance->id)
+            ->with('success', 'Quedó pendiente de decisión. Se avisó a administración y supervisión.');
+    }
+
+    public function decide(Request $request, Maintenance $maintenance, MaintenanceDecisionService $decisions)
+    {
+        $this->assertCanManageRecords($request);
+        if (! $maintenance->isPendingDecision()) {
+            return redirect()->back()->with('error', 'Este mantenimiento no está pendiente de decisión.');
+        }
+
+        $validated = $request->validate([
+            'decision' => ['required', Rule::in(array_keys(MaintenanceDecisionService::DECISIONS))],
+            'repair_status' => ['required_if:decision,reparar', 'nullable', Rule::in(array_keys(Maintenance::REPAIR_STATUSES))],
+            'decision_notes' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'repair_status.required_if' => 'Indique cómo sigue la reparación.',
+        ]);
+
+        $decisions->decide(
+            $maintenance,
+            $request->user(),
+            $validated['decision'],
+            $validated['repair_status'] ?? null,
+            $validated['decision_notes'] ?? null
+        );
+
+        $this->audit->log(
+            'decide_maintenance',
+            'Maintenance',
+            $maintenance->id,
+            'Decisión en mantenimiento #'.$maintenance->id.': '.MaintenanceDecisionService::DECISIONS[$validated['decision']],
+            null,
+            [
+                'decision' => $validated['decision'],
+                'status' => $maintenance->status,
+                'decision_notes' => $maintenance->decision_notes,
+            ]
+        );
+
+        return redirect()
+            ->route('mantenimientos.show', $maintenance->id)
+            ->with('success', $validated['decision'] === 'baja'
+                ? 'Vehículo dado de baja. El mantenimiento quedó cerrado.'
+                : 'Decisión registrada: se repara.');
+    }
+
+    /** @param  array<string, mixed>  $validated */
+    private function markPendingDecision(Request $request, Maintenance $maintenance, array $validated, MaintenanceDecisionService $decisions): void
+    {
+        $cost = $this->parseChileanAmount($validated['estimated_repair_cost'] ?? '');
+        if ($cost === null || $cost < 0) {
+            throw ValidationException::withMessages(['estimated_repair_cost' => 'Ingrese un costo válido o déjelo en blanco.']);
+        }
+
+        $decisions->request($maintenance, $request->user(), (string) $validated['decision_reason'], $cost);
+
+        $this->audit->log(
+            'request_maintenance_decision',
+            'Maintenance',
+            $maintenance->id,
+            'Mantenimiento #'.$maintenance->id.' pendiente de decisión',
+            null,
+            ['decision_reason' => $maintenance->decision_reason, 'estimated_repair_cost' => $maintenance->estimated_repair_cost]
+        );
+
+        $maintenance->loadMissing('vehicle', 'decisionRequestedBy');
+        User::role(['administrator', 'supervisor'])
+            ->where('active', true)
+            ->whereKeyNot($request->user()->id)
+            ->get()
+            ->each(fn (User $user) => $user->notify(new MaintenancePendingDecisionNotification($maintenance)));
     }
 
     public function reopen(Request $request, Maintenance $maintenance)

@@ -93,6 +93,11 @@ class MaintenanceWorkLog extends Model
         return $this->kind === 'reapertura';
     }
 
+    public function isDecision(): bool
+    {
+        return $this->kind === 'decision';
+    }
+
     public function isExternal(): bool
     {
         return $this->kind === 'externo';

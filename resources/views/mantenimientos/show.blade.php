@@ -93,6 +93,36 @@
         </div>
     </div>
 
+    @include('mantenimientos.partials.decision')
+
+    @if(auth()->user()->hasAnyRole(['administrator', 'supervisor']) && ! $maintenance->isClosed() && ! $maintenance->isPendingDecision())
+    <details class="rounded-lg border border-purple-300 dark:border-purple-700 bg-white dark:bg-gray-800 px-4 py-3" @if($errors->has('decision_reason') || $errors->has('estimated_repair_cost')) open @endif>
+        <summary class="cursor-pointer text-sm font-medium text-purple-800 dark:text-purple-300">Dejar pendiente de decisión (reparar o dar de baja)</summary>
+        <form action="{{ route('mantenimientos.pedir-decision', $maintenance) }}" method="POST" class="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            @csrf
+            <div class="md:col-span-2">
+                <label for="decision_reason" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Qué hay que decidir y por qué <span class="text-red-600">*</span></label>
+                <textarea name="decision_reason" id="decision_reason" rows="2" required maxlength="2000" placeholder="Por ejemplo: hay que cambiar la caja de cambios."
+                    class="mt-1 w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">{{ old('decision_reason') }}</textarea>
+                @error('decision_reason')
+                <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </div>
+            <div>
+                <label for="estimated_repair_cost" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Costo estimado (opcional)</label>
+                <input type="text" inputmode="numeric" name="estimated_repair_cost" id="estimated_repair_cost" value="{{ old('estimated_repair_cost') }}" autocomplete="off"
+                    class="mt-1 w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                @error('estimated_repair_cost')
+                <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                @enderror
+            </div>
+            <div class="md:col-span-3">
+                <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium rounded-lg">Dejar pendiente de decisión</button>
+            </div>
+        </form>
+    </details>
+    @endif
+
     <!-- Información General -->
     <div class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
         <h2 class="text-xl font-semibold text-gray-900 dark:text-white mb-4">Información General</h2>

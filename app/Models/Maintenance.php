@@ -26,6 +26,7 @@ class Maintenance extends Model
         'recien_ingresado',
         'en_reparacion',
         'pendiente_repuestos',
+        'pendiente_decision',
         'scheduled',
         'in_progress',
         'pending_approval',
@@ -40,6 +41,13 @@ class Maintenance extends Model
         'terminado',
         'completed',
         'cancelled',
+        'dado_de_baja',
+    ];
+
+    /** Estados a los que puede volver el trabajo cuando se decide reparar. */
+    public const REPAIR_STATUSES = [
+        'pendiente_repuestos' => 'Pendiente Repuestos',
+        'en_reparacion' => 'En reparación',
     ];
 
     protected $fillable = [
@@ -73,6 +81,14 @@ class Maintenance extends Model
         'closed_by',
         'reopened_at',
         'reopen_reason',
+        'decision_reason',
+        'estimated_repair_cost',
+        'decision_requested_at',
+        'decision_requested_by',
+        'decision',
+        'decision_notes',
+        'decided_at',
+        'decided_by',
     ];
 
     protected function casts(): array
@@ -84,6 +100,9 @@ class Maintenance extends Model
             'approved_at' => 'datetime',
             'closed_at' => 'datetime',
             'reopened_at' => 'datetime',
+            'decision_requested_at' => 'datetime',
+            'decided_at' => 'datetime',
+            'estimated_repair_cost' => 'integer',
             'mileage_at_maintenance' => 'decimal:2',
             'hours_at_maintenance' => 'decimal:2',
             'hours_worked' => 'decimal:2',
@@ -234,6 +253,21 @@ class Maintenance extends Model
         return $this->belongsTo(User::class, 'closed_by');
     }
 
+    public function decisionRequestedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decision_requested_by');
+    }
+
+    public function decidedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
+    }
+
+    public function isPendingDecision(): bool
+    {
+        return $this->status === 'pendiente_decision';
+    }
+
     public function priorityLabel(): string
     {
         return self::PRIORITIES[$this->priority] ?? 'Media';
@@ -251,7 +285,8 @@ class Maintenance extends Model
             'en_reparacion', 'in_progress' => 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300',
             'pendiente_repuestos' => 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300',
             'pending_approval' => 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300',
-            'cancelled' => 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300',
+            'pendiente_decision' => 'bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300',
+            'cancelled', 'dado_de_baja' => 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300',
             default => 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300',
         };
     }

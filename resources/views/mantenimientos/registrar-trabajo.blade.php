@@ -24,7 +24,9 @@
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            @if(! $maintenance->isClosed())
+            @if($maintenance->isPendingDecision())
+            <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-lg font-medium {{ $maintenance->statusColorClasses() }}">Pendiente de decisión</span>
+            @elseif(! $maintenance->isClosed())
             @php
                 $statusChoice = old('status', $maintenance->status);
                 $checkedPlanItems = array_map('intval', old('plan_item_ids', []));
@@ -37,6 +39,7 @@
                         <option value="recien_ingresado" @selected($statusChoice === 'recien_ingresado')>Pendiente</option>
                         <option value="en_reparacion" @selected($statusChoice === 'en_reparacion')>En reparación</option>
                         <option value="pendiente_repuestos" @selected($statusChoice === 'pendiente_repuestos')>Pendiente Repuestos</option>
+                        <option value="pendiente_decision" @selected($statusChoice === 'pendiente_decision')>Pendiente de decisión</option>
                         <option value="terminado" @selected($statusChoice === 'terminado')>Terminado</option>
                     </select>
                     <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xl font-medium rounded-lg">Guardar</button>
@@ -78,9 +81,35 @@
                     </fieldset>
                     @endif
                 </div>
+                <div x-show="status === 'pendiente_decision'" @style(['display: none' => $statusChoice !== 'pendiente_decision']) class="w-full max-w-md rounded-lg border border-purple-400 dark:border-purple-500 bg-purple-50 dark:bg-purple-900/20 p-3 space-y-3">
+                    <p class="text-sm text-purple-900 dark:text-purple-200">Se avisará a administración y supervisión para que decidan si se repara o se da de baja el vehículo.</p>
+                    <div>
+                        <label for="decision_reason" class="block text-lg font-medium text-gray-800 dark:text-gray-200">Qué hay que decidir y por qué <span class="text-red-600">*</span></label>
+                        <textarea name="decision_reason" id="decision_reason" rows="3" maxlength="2000"
+                            :required="status === 'pendiente_decision'" :disabled="status !== 'pendiente_decision'"
+                            placeholder="Por ejemplo: hay que cambiar la caja de cambios."
+                            class="mt-1 w-full px-3 py-2 text-base border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">{{ old('decision_reason') }}</textarea>
+                        @error('decision_reason')
+                        <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div>
+                        <label for="estimated_repair_cost" class="block text-base font-medium text-gray-800 dark:text-gray-200">Costo estimado de la reparación (opcional)</label>
+                        <input type="text" inputmode="numeric" name="estimated_repair_cost" id="estimated_repair_cost" value="{{ old('estimated_repair_cost') }}" autocomplete="off"
+                            :disabled="status !== 'pendiente_decision'"
+                            class="mt-1 w-40 px-3 py-2 text-base border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                        @error('estimated_repair_cost')
+                        <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
             </form>
             @else
+            @if($maintenance->status === 'dado_de_baja')
+            <p class="text-xs text-red-700 dark:text-red-300">Cerrado: el vehículo se dio de baja.</p>
+            @else
             <p class="text-xs text-green-700 dark:text-green-300">Terminado. Solo un supervisor puede volver a abrirlo.</p>
+            @endif
             @endif
             @include('mantenimientos.partials.cerrar-registro')
         </div>
@@ -102,6 +131,8 @@
         </ul>
     </div>
     @endif
+
+    @include('mantenimientos.partials.decision')
 
     <section class="rounded-lg border-2 border-sky-400 dark:border-sky-500 bg-sky-50 dark:bg-sky-950/30 px-3 py-2">
         <h2 class="text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">Pedido, solo lectura</h2>

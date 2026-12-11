@@ -9,6 +9,8 @@
                 <time datetime="{{ $log->created_at?->toIso8601String() }}">{{ $log->created_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') }}</time>
                 @if($log->isReopen())
                 <span class="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300">Reabierto</span>
+                @elseif($log->isDecision())
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300">Decisión</span>
                 @elseif($log->situation)
                 <span class="inline-flex items-center px-2 py-0.5 rounded-full font-medium {{ $log->isWaiting() ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-300' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300' }}">
                     {{ $log->situationLabel() }}
